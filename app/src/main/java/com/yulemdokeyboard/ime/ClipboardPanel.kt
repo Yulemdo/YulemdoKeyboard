@@ -232,11 +232,7 @@ class ClipboardPanel(
         background = pillBackground()
     }
 
-    private fun pillBackground() = GradientDrawable().apply {
-        cornerRadius = 15 * dp
-        setColor(tileBg)
-        setStroke((1 * dp).toInt(), tileBorder)
-    }
+    private fun pillBackground() = com.yulemdokeyboard.GlassDrawable(night, 15 * dp, dp)
 
     private fun pill(label: String) = stylePill(TextView(context)).apply { text = label }
 
@@ -314,12 +310,7 @@ class ClipboardPanel(
     private fun tileView(text: String, isPinned: Boolean, s: ClipStrings): View {
         val sel = selecting && selected.contains(text)
         val box = FrameLayout(context).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = 10 * dp
-                setColor(if (sel) tileSelBg else tileBg)
-                val w = if (sel) 2.2f else if (isPinned) 1.6f else 1f
-                setStroke((w * dp).toInt().coerceAtLeast(1), if (sel || isPinned) fg else tileBorder)
-            }
+            background = com.yulemdokeyboard.GlassDrawable(night, 10 * dp, dp, accent = sel || isPinned)
             isClickable = true
             setOnClickListener { if (selecting) toggleSelect(text) else onPaste(text) }
             setOnLongClickListener {
@@ -385,11 +376,7 @@ class ClipboardPanel(
             gravity = Gravity.CENTER_VERTICAL
             elevation = 8 * dp
             setPadding((3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt())
-            background = GradientDrawable().apply {
-                cornerRadius = 14 * dp
-                setColor(if (night) Color.parseColor("#222222") else Color.WHITE)
-                setStroke((1 * dp).toInt(), tileBorder)
-            }
+            background = com.yulemdokeyboard.Ui.glassPopup(night, 14 * dp, dp)
         }
         actions.forEachIndexed { i, (label, run) ->
             if (i > 0) box.addView(View(context).apply { setBackgroundColor(tileBorder) },

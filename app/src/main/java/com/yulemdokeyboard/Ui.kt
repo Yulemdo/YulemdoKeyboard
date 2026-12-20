@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
@@ -83,32 +84,16 @@ object Ui {
      */
     fun glass(ctx: Context, radiusDp: Int = 18, accent: Boolean = false, border: Boolean = true): Drawable {
         val r = dp(ctx, radiusDp).toFloat()
-        val strokePx = dp(ctx, 1).coerceAtLeast(1)
-        fun layer(pressed: Boolean): Drawable {
-            // Glassmorphism: yarim shaffof, tepadan pastga so'nuvchi yuza + yorug' ingichka chekka
-            val top: Int
-            val bottom: Int
-            val edge: Int
-            if (night) {
-                top = withAlpha(Color.WHITE, if (pressed) 0x3A else if (accent) 0x2E else 0x1F)
-                bottom = withAlpha(Color.WHITE, if (pressed) 0x20 else if (accent) 0x14 else 0x0A)
-                edge = withAlpha(Color.WHITE, if (accent) 0x70 else 0x33)
-            } else {
-                top = withAlpha(Color.WHITE, if (pressed) 0xE6 else if (accent) 0xD9 else 0xB3)
-                bottom = withAlpha(Color.WHITE, if (pressed) 0xB0 else if (accent) 0x99 else 0x66)
-                edge = if (accent) withAlpha(Color.BLACK, 0x55) else withAlpha(Color.WHITE, 0xE0)
-            }
-            return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = r
-                if (border) setStroke(strokePx, edge)
-            }
-        }
+        val d = ctx.resources.displayMetrics.density
         return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), layer(true))
-            addState(intArrayOf(), layer(false))
+            addState(intArrayOf(android.R.attr.state_pressed), GlassDrawable(night, r, d, accent, pressed = true, border = border))
+            addState(intArrayOf(), GlassDrawable(night, r, d, accent, pressed = false, border = border))
         }
     }
+
+    /** Pop-up / menyu uchun: deyarli zich, ichkariga qoraytirilgan shisha. */
+    fun glassPopup(night: Boolean, radiusPx: Float, density: Float): Drawable =
+        GlassDrawable(night, radiusPx, density, solid = true)
 
     /** Asosiy (urg'uli) tugma - to'liq oq / qora ramkali. */
     fun fire(ctx: Context, radiusDp: Int = 18): Drawable = glass(ctx, radiusDp, accent = true)
@@ -216,43 +201,104 @@ class ThemeToggleView(context: Context) : View(context) {
 }
 
 
-/** Glassmorphism uchun orqa fon: tekis rang + yumshoq rangli "dog'lar" (shisha ularning ustida yaltiraydi). */
+/** Oq-qora orqa fon: juda yumshoq kulrang yorug'lik (shisha shu yerda "ko'rinadi"). */
 class GlassBackground(private val night: Boolean) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val base = if (night) Color.parseColor("#05060A") else Color.parseColor("#EEF1F8")
-    // (markazning x, y ulushi, radius ulushi, rang)
-    private val blobs = if (night) listOf(
-        Blob(0.15f, 0.10f, 0.75f, Color.parseColor("#5B4BFF")),
-        Blob(0.95f, 0.45f, 0.70f, Color.parseColor("#00B3A4")),
-        Blob(0.20f, 0.95f, 0.80f, Color.parseColor("#C03CFF"))
-    ) else listOf(
-        Blob(0.15f, 0.10f, 0.75f, Color.parseColor("#9DB4FF")),
-        Blob(0.95f, 0.45f, 0.70f, Color.parseColor("#9DEBDD")),
-        Blob(0.20f, 0.95f, 0.80f, Color.parseColor("#F2B6FF"))
-    )
-    private class Blob(val x: Float, val y: Float, val r: Float, val color: Int)
-
+    private val base = if (night) Color.BLACK else Color.WHITE
     override fun draw(canvas: Canvas) {
         val b = bounds
         canvas.drawColor(base)
+        val glow = if (night) Color.WHITE else Color.BLACK
+        val a = if (night) 0x1C else 0x12
         val big = maxOf(b.width(), b.height()).toFloat()
-        val a = if (night) 0x55 else 0x99
-        for (bl in blobs) {
-            val cx = b.left + b.width() * bl.x
-            val cy = b.top + b.height() * bl.y
-            val rad = big * bl.r
+        for ((x, y, r) in listOf(Triple(0.1f, 0.05f, 0.7f), Triple(0.95f, 0.6f, 0.6f))) {
             paint.shader = android.graphics.RadialGradient(
-                cx, cy, rad,
-                intArrayOf(Ui.withAlpha(bl.color, a), Ui.withAlpha(bl.color, 0)),
-                null, android.graphics.Shader.TileMode.CLAMP
+                b.left + b.width() * x, b.top + b.height() * y, big * r,
+                intArrayOf(Ui.withAlpha(glow, a), Ui.withAlpha(glow, 0)), null, android.graphics.Shader.TileMode.CLAMP
             )
             canvas.drawRect(b, paint)
         }
         paint.shader = null
     }
-
     override fun setAlpha(alpha: Int) {}
     override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getOpacity(): Int = android.graphics.PixelFormat.OPAQUE
+}
+
+/**
+ * Oq-qora shisha: yarim shaffof yuza, chetlari ichkariga qarab qoraytirilgan (inner shadow),
+ * ustida ingichka yorug' chekka. solid = true bo'lsa pop-up uchun deyarli zich.
+ */
+class GlassDrawable(
+    private val night: Boolean,
+    private val radius: Float,
+    private val dpx: Float,
+    private val accent: Boolean = false,
+    private val pressed: Boolean = false,
+    private val border: Boolean = true,
+    private val solid: Boolean = false
+) : Drawable() {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dpx.coerceAtLeast(1f) }
+    private val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val rect = RectF()
+
+    companion object {
+        /** Berilgan to'rtburchak ichiga chetdan markazga so'nuvchi qora soya chizadi. */
+        fun drawInset(c: Canvas, r: RectF, radius: Float, dpx: Float, night: Boolean, p: Paint, strength: Float = 1f) {
+            val steps = 6
+            val w = dpx * 1.3f
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = w
+            val maxA = (if (night) 0x80 else 0x22) * strength
+            val tmp = RectF()
+            for (i in 0 until steps) {
+                val k = 1f - i / steps.toFloat()
+                p.color = Color.argb((maxA * k * k).toInt().coerceIn(0, 255), 0, 0, 0)
+                val inset = w * (i + 0.5f)
+                tmp.set(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset)
+                if (tmp.width() <= 0 || tmp.height() <= 0) break
+                c.drawRoundRect(tmp, (radius - inset).coerceAtLeast(1f), (radius - inset).coerceAtLeast(1f), p)
+            }
+        }
+    }
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        val h = b.height().toFloat().coerceAtLeast(1f)
+        rect.set(b.left + 0.5f, b.top + 0.5f, b.right - 0.5f, b.bottom - 0.5f)
+
+        val top: Int
+        val bottom: Int
+        if (solid) {
+            top = if (night) Color.argb(0xF0, 0x1C, 0x1C, 0x1E) else Color.argb(0xF4, 0xFF, 0xFF, 0xFF)
+            bottom = if (night) Color.argb(0xF0, 0x0C, 0x0C, 0x0D) else Color.argb(0xF4, 0xEC, 0xEC, 0xEE)
+        } else if (night) {
+            top = Ui.withAlpha(Color.WHITE, if (pressed) 0x38 else if (accent) 0x2A else 0x1A)
+            bottom = Ui.withAlpha(Color.WHITE, if (pressed) 0x1E else if (accent) 0x10 else 0x08)
+        } else {
+            top = Ui.withAlpha(Color.WHITE, if (pressed) 0xF0 else if (accent) 0xE0 else 0xC8)
+            bottom = Ui.withAlpha(Color.parseColor("#E6E6E6"), if (pressed) 0xD0 else if (accent) 0xB0 else 0x90)
+        }
+        fill.style = Paint.Style.FILL
+        fill.shader = android.graphics.LinearGradient(0f, b.top.toFloat(), 0f, b.top + h, top, bottom, android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(rect, radius, radius, fill)
+        fill.shader = null
+
+        drawInset(canvas, rect, radius, dpx, night, shade, if (pressed) 1.4f else 1f)
+
+        if (border) {
+            rim.color = when {
+                night -> Ui.withAlpha(Color.WHITE, if (accent) 0x80 else if (solid) 0x44 else 0x38)
+                else -> Ui.withAlpha(Color.BLACK, if (accent) 0x88 else 0x2E)
+            }
+            canvas.drawRoundRect(rect, radius, radius, rim)
+        }
+    }
+
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
 }

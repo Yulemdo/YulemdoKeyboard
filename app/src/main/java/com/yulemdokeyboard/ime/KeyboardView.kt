@@ -77,6 +77,7 @@ class KeyboardView @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeWidth = 1f * dp
     }
+    private val insetPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f * dp
@@ -286,6 +287,7 @@ class KeyboardView @JvmOverloads constructor(
         }
         canvas.drawRoundRect(rect, corner, corner, fillPaint)
         if (!isShiftActive) {
+            com.yulemdokeyboard.GlassDrawable.drawInset(canvas, rect, corner, dp, isNight(context), insetPaint, if (isPressed) 1.5f else 0.8f)
             borderPaint.color = keyBorderColor
             canvas.drawRoundRect(rect, corner, corner, borderPaint)
         }
@@ -503,12 +505,7 @@ class KeyboardView @JvmOverloads constructor(
         val tv = TextView(context).apply {
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 14f * dp
-                setColor(if (isNight(context)) Color.parseColor("#222222") else Color.WHITE)
-                setStroke((1f * dp).toInt(), if (isNight(context)) Color.parseColor("#55FFFFFF") else Color.parseColor("#D9D9D9"))
-            }
+            background = com.yulemdokeyboard.Ui.glassPopup(isNight(context), 14f * dp, dp)
             elevation = 6f * dp
         }
         previewText = tv
@@ -549,12 +546,7 @@ class KeyboardView @JvmOverloads constructor(
             val box = android.widget.LinearLayout(context).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 setPadding(pad, pad, pad, pad)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 16f * dp
-                    setColor(if (night) Color.parseColor("#111111") else Color.WHITE)
-                    setStroke((1f * dp).toInt(), if (night) Color.parseColor("#55FFFFFF") else Color.parseColor("#D9D9D9"))
-                }
+                background = com.yulemdokeyboard.Ui.glassPopup(night, 16f * dp, dp)
                 elevation = 8f * dp
             }
             fun cell(t: String, highlighted: Boolean) = TextView(context).apply {

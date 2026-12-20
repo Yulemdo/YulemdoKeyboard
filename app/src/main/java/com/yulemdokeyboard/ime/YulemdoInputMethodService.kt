@@ -290,11 +290,7 @@ class YulemdoInputMethodService : InputMethodService() {
             isVerticalScrollBarEnabled = false
             setPadding(pad, pad, pad, pad)
             elevation = 8 * d
-            background = GradientDrawable().apply {
-                cornerRadius = 16 * d
-                setColor(if (night) Color.parseColor("#111111") else Color.WHITE)
-                setStroke((1 * d).toInt(), border)
-            }
+            background = com.yulemdokeyboard.Ui.glassPopup(night, 16 * d, d)
             addView(grid)
         }
         grid.measure(
@@ -422,11 +418,7 @@ class YulemdoInputMethodService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
             elevation = 8 * d
-            background = GradientDrawable().apply {
-                cornerRadius = 16 * d
-                setColor(if (night) Color.parseColor("#111111") else Color.WHITE)
-                setStroke((1 * d).toInt(), border)
-            }
+            background = com.yulemdokeyboard.Ui.glassPopup(night, 16 * d, d)
         }
 
         class MenuRow(val tv: TextView, val active: Boolean, val muted: Boolean, val onClick: () -> Unit)

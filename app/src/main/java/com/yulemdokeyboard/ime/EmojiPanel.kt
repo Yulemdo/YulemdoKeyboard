@@ -94,11 +94,7 @@ class EmojiPanel(
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = 12 * dp
-                setColor(if (night) Color.parseColor("#111111") else Color.WHITE)
-                setStroke((1 * dp).toInt().coerceAtLeast(1), if (night) Color.parseColor("#222222") else Color.parseColor("#D9D9D9"))
-            }
+            background = com.yulemdokeyboard.GlassDrawable(night, 12 * dp, dp)
             setPadding((6 * dp).toInt(), 0, (2 * dp).toInt(), 0)
             isClickable = true
             setOnClickListener { if (!searching) onSearch() }
