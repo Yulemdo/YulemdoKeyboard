@@ -92,10 +92,10 @@ class IntroActivity : AppCompatActivity() {
 
     // ===== 0-sahifa: til tanlash =====
     private fun renderLanguage() {
-        content.addView(gradientText("Yulemdo", 38f).apply {
+        content.addView(gradientText("Yulemdo", 56f).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.04f
-            setPadding(0, px(8), 0, px(28))
+            setPadding(0, px(8), 0, px(32))
         }, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         content.addView(languageButton("Özbekça", "V3", "Tilingizni tanlang", AppStrings.UZ, "uz"))

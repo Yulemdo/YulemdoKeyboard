@@ -123,7 +123,7 @@ class ThemeToggleView(context: Context) : View(context) {
     private var animating = false
 
     init {
-        background = Ui.glass(context, 14, border = false)
+        background = null   // faqat ikonka: fon ham, chiziq ham yo'q
         isClickable = true
         isFocusable = true
         contentDescription = if (Ui.night) "Switch to light theme" else "Switch to dark theme"
@@ -201,25 +201,50 @@ class ThemeToggleView(context: Context) : View(context) {
 }
 
 
-/** Oq-qora orqa fon: juda yumshoq kulrang yorug'lik (shisha shu yerda "ko'rinadi"). */
+/**
+ * Harakatlanuvchi orqa fon: olovrang (to'q sariq / qizil / amber) va oq yorug'lik dog'lari
+ * sekin suzib yuradi. Tunda qora, kunduzi oq asos ustida.
+ */
 class GlassBackground(private val night: Boolean) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val base = if (night) Color.BLACK else Color.WHITE
+
+    // x, y (ulush), radius (ulush), rang, tezlik, faza
+    private class Blob(val x: Float, val y: Float, val r: Float, val color: Int, val speed: Float, val phase: Float)
+
+    private val blobs = listOf(
+        Blob(0.20f, 0.15f, 0.80f, Color.parseColor("#FF5A1F"), 0.00021f, 0f),
+        Blob(0.85f, 0.40f, 0.70f, Color.parseColor("#FFB000"), 0.00017f, 2.1f),
+        Blob(0.30f, 0.85f, 0.85f, Color.parseColor("#FF2D3D"), 0.00014f, 4.0f),
+        Blob(0.75f, 0.90f, 0.60f, Color.WHITE, 0.00023f, 1.0f)
+    )
+
     override fun draw(canvas: Canvas) {
         val b = bounds
         canvas.drawColor(base)
-        val glow = if (night) Color.WHITE else Color.BLACK
-        val a = if (night) 0x1C else 0x12
+        val time = android.os.SystemClock.uptimeMillis().toFloat()
         val big = maxOf(b.width(), b.height()).toFloat()
-        for ((x, y, r) in listOf(Triple(0.1f, 0.05f, 0.7f), Triple(0.95f, 0.6f, 0.6f))) {
+        for (bl in blobs) {
+            val ang = time * bl.speed * 6.2832f + bl.phase
+            val cx = b.left + b.width() * (bl.x + 0.18f * kotlin.math.cos(ang))
+            val cy = b.top + b.height() * (bl.y + 0.12f * kotlin.math.sin(ang * 0.8f))
+            val rad = big * bl.r * (1f + 0.06f * kotlin.math.sin(ang * 1.3f))
+            val isWhite = bl.color == Color.WHITE
+            val a = when {
+                isWhite -> if (night) 0x38 else 0xCC
+                night -> 0x66
+                else -> 0x5C
+            }
             paint.shader = android.graphics.RadialGradient(
-                b.left + b.width() * x, b.top + b.height() * y, big * r,
-                intArrayOf(Ui.withAlpha(glow, a), Ui.withAlpha(glow, 0)), null, android.graphics.Shader.TileMode.CLAMP
+                cx, cy, rad, intArrayOf(Ui.withAlpha(bl.color, a), Ui.withAlpha(bl.color, 0)),
+                null, android.graphics.Shader.TileMode.CLAMP
             )
             canvas.drawRect(b, paint)
         }
         paint.shader = null
+        invalidateSelf()   // keyingi kadr: doimiy sekin harakat
     }
+
     override fun setAlpha(alpha: Int) {}
     override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
     @Suppress("OVERRIDE_DEPRECATION")
@@ -286,7 +311,7 @@ class GlassDrawable(
         canvas.drawRoundRect(rect, radius, radius, fill)
         fill.shader = null
 
-        drawInset(canvas, rect, radius, dpx, night, shade, if (pressed) 1.4f else 1f)
+        drawInset(canvas, rect, radius, dpx, night, shade, if (solid) 1f else if (pressed) 0.7f else 0.35f)
 
         if (border) {
             rim.color = when {
