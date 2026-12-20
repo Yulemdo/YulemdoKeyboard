@@ -27,7 +27,13 @@ jobs:
           gradle-version: "8.7"
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+        run: |
+          for i in 1 2 3; do
+            gradle assembleDebug --no-daemon && exit 0
+            echo "Urinish $i muvaffaqiyatsiz, 60 soniyadan keyin qayta..."
+            sleep 60
+          done
+          exit 1
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
