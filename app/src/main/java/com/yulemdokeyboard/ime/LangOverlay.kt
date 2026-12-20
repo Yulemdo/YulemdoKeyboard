@@ -111,8 +111,8 @@ class LangOverlay(
     private fun startBorder() {
         borderAnim?.cancel()
         borderAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1300
-            startDelay = 90
+            duration = 2600
+            startDelay = 120
             interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
             addUpdateListener { borderT = it.animatedValue as Float; invalidate() }
             addListener(object : AnimatorListenerAdapter() {
@@ -147,7 +147,7 @@ class LangOverlay(
         pm.setPath(borderPath, false)
         val len = pm.length
         if (len <= 0f) return
-        val segLen = len * 0.40f
+        val segLen = len * 0.62f
         val head = borderT * (len + segLen)
         val tail = head - segLen
         val s0 = tail.coerceAtLeast(0f)

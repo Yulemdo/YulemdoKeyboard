@@ -247,21 +247,21 @@ class GlassBackground(private val night: Boolean) : Drawable() {
         var shader: android.graphics.Shader? = null
     }
 
-    // Suyuq (liquid) fon: yorqin qizil / to'q sariq / amber dog'lar bir-biriga qo'shilib oqadi.
-    private val alpha = if (night) 0xB8 else 0x9A
+    // Suyuq (liquid) fon: asosiy qismi qora (tunda) / oq (kunduzi) bo'lib qoladi;
+    // kichik, lekin kuchli qizil-sariq dog'lar chetlarda va burchaklarda oqib yuradi.
+    private val alpha = if (night) 0xE6 else 0xD8
     private val blobs = listOf(
-        Blob(Color.parseColor("#F2432F"), 0.25f, 0.30f, 0.30f, 0.22f, 0.70f, 0.55f, 0.00022f, 0.0f),   // qizil
-        Blob(Color.parseColor("#E8702A"), 0.80f, 0.45f, 0.28f, 0.24f, 0.66f, 0.50f, 0.00018f, 1.7f),   // to'q sariq
-        Blob(Color.parseColor("#FF3B14"), 0.50f, 0.85f, 0.34f, 0.18f, 0.64f, 0.60f, 0.00026f, 3.1f),   // olovrang
-        Blob(Color.parseColor("#E39B2C"), 0.20f, 0.75f, 0.26f, 0.22f, 0.52f, 0.45f, 0.00016f, 4.4f),   // amber
-        Blob(Color.parseColor("#D9381E"), 0.85f, 0.10f, 0.22f, 0.20f, 0.50f, 0.50f, 0.00020f, 2.3f),   // to'q qizil
-        Blob(Color.parseColor("#FFB020"), 0.55f, 0.20f, 0.30f, 0.26f, 0.42f, 0.40f, 0.00030f, 5.2f)    // sariq
+        Blob(Color.parseColor("#F2432F"), 0.12f, 0.88f, 0.20f, 0.10f, 0.30f, 0.55f, 0.00022f, 0.0f),   // qizil (past chap)
+        Blob(Color.parseColor("#FFB020"), 0.88f, 0.92f, 0.16f, 0.09f, 0.26f, 0.50f, 0.00018f, 1.7f),   // sariq (past o'ng)
+        Blob(Color.parseColor("#FF3B14"), 0.55f, 1.02f, 0.30f, 0.06f, 0.30f, 0.60f, 0.00026f, 3.1f),   // olovrang (pastda)
+        Blob(Color.parseColor("#E8702A"), 0.92f, 0.12f, 0.10f, 0.14f, 0.24f, 0.45f, 0.00016f, 4.4f),   // to'q sariq (yuqori o'ng)
+        Blob(Color.parseColor("#D9381E"), 0.04f, 0.30f, 0.08f, 0.16f, 0.20f, 0.50f, 0.00020f, 2.3f)    // to'q qizil (chap chet)
     )
 
     private fun shaderFor(bl: Blob): android.graphics.Shader = bl.shader ?: android.graphics.RadialGradient(
         0f, 0f, 1f,
-        intArrayOf(Ui.withAlpha(bl.color, alpha), Ui.withAlpha(bl.color, (alpha * 0.7f).toInt()), Ui.withAlpha(bl.color, 0)),
-        floatArrayOf(0f, 0.5f, 1f), android.graphics.Shader.TileMode.CLAMP
+        intArrayOf(Ui.withAlpha(bl.color, alpha), Ui.withAlpha(bl.color, (alpha * 0.55f).toInt()), Ui.withAlpha(bl.color, 0)),
+        floatArrayOf(0f, 0.4f, 1f), android.graphics.Shader.TileMode.CLAMP
     ).also { bl.shader = it }
 
     override fun draw(canvas: Canvas) {
