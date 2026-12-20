@@ -57,11 +57,12 @@ class KeyboardView @JvmOverloads constructor(
     // ===== O'lchamlar (dp) =====
     // Gorizontal rejimda ekran past bo'ladi - tugmalar past qilinadi
     private val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    private val rowHeightPx = (if (landscape) 38f else 50f) * dp
-    private val rowGapPx = (if (landscape) 5f else 7f) * dp
+    private val rowHeightPx = (if (landscape) 31f else 50f) * dp
+    private val rowGapPx = (if (landscape) 4f else 7f) * dp
     private val colGapPx = 5f * dp
-    private val sidePad = 5f * dp
-    private val vertPad = 8f * dp
+    // Gorizontal rejimda klaviatura juda cho'zilib ketmasligi uchun kengligi cheklanadi va markazlanadi
+    private var sidePad = 5f * dp
+    private val vertPad = (if (landscape) 4f else 8f) * dp
     private val corner = 11f * dp
 
     // ===== Ranglar =====
@@ -222,6 +223,7 @@ class KeyboardView @JvmOverloads constructor(
         hints.clear()
         val model = layoutModel ?: return
         if (width == 0) return
+        sidePad = if (landscape) maxOf(5f * dp, (width - 640f * dp) / 2f) else 5f * dp
 
         val byRow = model.keys.groupBy { it.row }
         val rowOrder = byRow.keys.sorted()
@@ -484,8 +486,6 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     // ===== Bosilgan harf ustida kichik pop-up (preview) =====
-    private var previewPopup: PopupWindow? = null
-    private var previewText: TextView? = null
     private val previewW = (54f * dp).toInt()
     private val previewH = (64f * dp).toInt()
     private val previewHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -510,103 +510,83 @@ class KeyboardView @JvmOverloads constructor(
         onKeyPressed?.invoke(KeyData(label = h, code = h, row = k.row, col = k.col))
     }
 
-    private fun ensurePreview(): PopupWindow {
-        previewPopup?.let { return it }
-        val tv = TextView(context).apply {
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
-            background = com.yulemdokeyboard.Ui.glassPopup(isNight(context), 14f * dp, dp)
-            elevation = 6f * dp
-        }
-        previewText = tv
-        return PopupWindow(tv, previewW, previewH, false).apply {
-            isTouchable = false
-            isFocusable = false
-            isClippingEnabled = false
-            inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
-            animationStyle = 0
-            previewPopup = this
-        }
+    /**
+     * Bubble'lar IME oynasining o'zida (frame ichida) chiziladi - PopupWindow koordinata muammolari
+     * (gorizontal rejimda noto'g'ri joyda chiqishi) bo'lmaydi. Vertikal va gorizontalda bir xil ishlaydi.
+     */
+    var previewHost: android.widget.FrameLayout? = null
+    private var previewView: TextView? = null
+    private var hintBox: android.widget.LinearLayout? = null
+
+    /** [x, y, h] - bubble frame ichidagi joyi; tugmaning tepasida, joy yetmasa balandligi kamayadi. */
+    private fun placeInHost(host: android.widget.FrameLayout, rect: RectF, w: Int, hWanted: Int): IntArray {
+        val a = IntArray(2); getLocationOnScreen(a)
+        val b = IntArray(2); host.getLocationOnScreen(b)
+        val ox = a[0] - b[0]; val oy = a[1] - b[1]
+        val gap = (3f * dp).toInt(); val margin = (2f * dp).toInt()
+        val keyTop = oy + rect.top.toInt()
+        val room = keyTop - gap - margin
+        val h = minOf(hWanted, maxOf(room, (36f * dp).toInt()))
+        val y = (keyTop - gap - h).coerceAtLeast(margin)
+        val x = (ox + rect.centerX() - w / 2f).toInt()
+            .coerceIn(margin, maxOf(margin, host.width - w - margin))
+        return intArrayOf(x, y, h)
     }
 
-    private fun updatePreviewText(text: String, color: Int) {
-        previewText?.apply {
-            this.text = text
-            setTextColor(color)
-        }
+    private fun putInHost(host: android.widget.FrameLayout, v: View, x: Int, y: Int, w: Int, h: Int) {
+        val lp = (v.layoutParams as? android.widget.FrameLayout.LayoutParams)
+            ?: android.widget.FrameLayout.LayoutParams(w, h)
+        lp.width = w; lp.height = h; lp.leftMargin = x; lp.topMargin = y
+        lp.gravity = Gravity.TOP or Gravity.START
+        if (v.parent == null) host.addView(v, lp) else v.layoutParams = lp
     }
-
-    private var hintPopup: PopupWindow? = null
 
     private fun dismissHint() {
-        try { hintPopup?.dismiss() } catch (e: Exception) { }
-        hintPopup = null
+        hintBox?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        hintBox = null
     }
 
     private fun showHintPopup(key: KeyData, number: String) {
         val rect = keyRects[key] ?: return
-        if (windowToken == null) return
+        val host = previewHost ?: return
         try {
-            try { previewPopup?.dismiss() } catch (e: Exception) { }
+            previewView?.visibility = View.GONE
             dismissHint()
             val night = isNight(context)
-            val cellW = (50f * dp).toInt()
-            val cellH = (58f * dp).toInt()
             val pad = (4f * dp).toInt()
+            val cellW = (50f * dp).toInt()
             val box = android.widget.LinearLayout(context).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 setPadding(pad, pad, pad, pad)
                 background = com.yulemdokeyboard.Ui.glassPopup(night, 16f * dp, dp)
                 elevation = 8f * dp
             }
+            val w = cellW * 2 + pad * 2
+            val pos = placeInHost(host, rect, w, (58f * dp).toInt() + pad * 2)
+            val cellH = pos[2] - pad * 2
+            val small = cellH < (50f * dp)
             fun cell(t: String, highlighted: Boolean) = TextView(context).apply {
                 text = t
                 gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (small) 20f else 26f)
                 if (highlighted) {
                     setTextColor(onAccentColor)
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
-                    background = GradientDrawable().apply {
-                        setColor(accentColor)
-                        cornerRadius = 12f * dp
-                    }
-                } else {
-                    setTextColor(textPaint.color)
-                }
+                    background = GradientDrawable().apply { setColor(accentColor); cornerRadius = 12f * dp }
+                } else setTextColor(textPaint.color)
             }
             val letter = if (shiftOn) key.label.uppercase() else key.label
             box.addView(cell(letter, false), android.widget.LinearLayout.LayoutParams(cellW, cellH))
             box.addView(cell(number, true), android.widget.LinearLayout.LayoutParams(cellW, cellH))
-
-            val w = cellW * 2 + pad * 2
-            val h = cellH + pad * 2
-            val loc = IntArray(2)
-            getLocationOnScreen(loc)
-            val screenW = resources.displayMetrics.widthPixels
-            val screenH = resources.displayMetrics.heightPixels
-            val margin = (4f * dp).toInt()
-            val gap = (4f * dp).toInt()
-            val (x, y) = com.yulemdokeyboard.Ui.placePopup(
-                (loc[0] + rect.centerX() - w / 2f).toInt(), (loc[1] + rect.top).toInt(), (loc[1] + rect.bottom).toInt(),
-                w, h, screenW, screenH, margin, gap
-            )
-            hintPopup = PopupWindow(box, w, h, false).apply {
-                isTouchable = false
-                isFocusable = false
-                isClippingEnabled = false
-                inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
-                animationStyle = 0
-                showAtLocation(this@KeyboardView, Gravity.NO_GRAVITY, x, y)
-            }
+            hintBox = box
+            putInHost(host, box, pos[0], pos[1], w, pos[2])
             box.pivotX = w / 2f
-            box.pivotY = h.toFloat()
-            box.alpha = 0f
-            box.scaleX = 0.85f
-            box.scaleY = 0.85f
+            box.pivotY = pos[2].toFloat()
+            box.alpha = 0f; box.scaleX = 0.85f; box.scaleY = 0.85f
             box.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(110)
                 .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         } catch (e: Exception) {
-            // pop-up chiqmasa ham raqam yoziladi
+            // bubble chiqmasa ham raqam yoziladi
         }
     }
 
@@ -631,26 +611,24 @@ class KeyboardView @JvmOverloads constructor(
             return
         }
         val rect = keyRects[key] ?: return
-        if (windowToken == null) return
+        val host = previewHost ?: return
         val label = if (shiftOn) key.label.uppercase() else key.label
         try {
-            val popup = ensurePreview()
-            updatePreviewText(label, textPaint.color)
-            val loc = IntArray(2)
-            getLocationOnScreen(loc)
-            val screenW = resources.displayMetrics.widthPixels
-            val screenH = resources.displayMetrics.heightPixels
-            val margin = (4f * dp).toInt()
-            val gap = (4f * dp).toInt()
-            val (x, y) = com.yulemdokeyboard.Ui.placePopup(
-                (loc[0] + rect.centerX() - previewW / 2f).toInt(), (loc[1] + rect.top).toInt(), (loc[1] + rect.bottom).toInt(),
-                previewW, previewH, screenW, screenH, margin, gap
-            )
-            if (popup.isShowing) popup.update(x, y, previewW, previewH)
-            else popup.showAtLocation(this, Gravity.NO_GRAVITY, x, y)
+            val tv = previewView ?: TextView(context).apply {
+                gravity = Gravity.CENTER
+                background = com.yulemdokeyboard.Ui.glassPopup(isNight(context), 14f * dp, dp)
+                elevation = 6f * dp
+                previewView = this
+            }
+            val pos = placeInHost(host, rect, previewW, previewH)
+            tv.text = label
+            tv.setTextColor(textPaint.color)
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (pos[2] < (52f * dp)) 22f else 28f)
+            tv.visibility = View.VISIBLE
+            putInHost(host, tv, pos[0], pos[1], previewW, pos[2])
             if (hints[key] != null) previewHandler.postDelayed(hintPreviewRunnable, 350L)
         } catch (e: Exception) {
-            // pop-up ko'rsatib bo'lmasa, klaviatura ishlashda davom etadi
+            // bubble ko'rsatib bo'lmasa, klaviatura ishlashda davom etadi
         }
     }
 
@@ -659,7 +637,7 @@ class KeyboardView @JvmOverloads constructor(
         previewHandler.removeCallbacks(langLongRunnable)
         previewKey = null
         dismissHint()
-        try { previewPopup?.dismiss() } catch (e: Exception) { }
+        previewView?.visibility = View.GONE
     }
 
     // ===== Touch =====
@@ -688,6 +666,7 @@ class KeyboardView @JvmOverloads constructor(
         releaseAnim.cancel()
         stopRepeat()
         hidePreview()
+        previewView?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         super.onDetachedFromWindow()
     }
 

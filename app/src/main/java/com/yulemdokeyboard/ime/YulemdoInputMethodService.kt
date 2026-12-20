@@ -146,7 +146,7 @@ class YulemdoInputMethodService : InputMethodService() {
         }
         root.addView(
             buildToolbar(),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (44 * resources.displayMetrics.density).toInt())
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ((if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 34 else 44) * resources.displayMetrics.density).toInt())
         )
         panelHeightPx = keyboardView.desiredHeight(4)
         // Vertikal: emoji paneli (qidiruvda yuqorida), nusxalar paneli, klaviatura
@@ -179,6 +179,7 @@ class YulemdoInputMethodService : InputMethodService() {
         loadFont()
         frame = FrameLayout(this)
         frame.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        keyboardView.previewHost = frame
         return frame
     }
 

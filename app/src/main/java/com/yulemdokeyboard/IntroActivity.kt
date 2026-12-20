@@ -36,6 +36,8 @@ class IntroActivity : AppCompatActivity() {
     private var lang: String? = null
     private lateinit var content: LinearLayout
     private var nextBtn: TextView? = null
+    private var scrollRef: ScrollView? = null
+    private var hintUpdate: (() -> Unit)? = null
     private var hintView: TextView? = null
 
     private fun px(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -60,6 +62,7 @@ class IntroActivity : AppCompatActivity() {
         root.addView(Ui.themeToggle(this), FrameLayout.LayoutParams(px(40), px(40), Gravity.TOP or Gravity.END).apply {
             topMargin = px(14); marginEnd = px(14)
         })
+        scrollRef = scroll
         addScrollHint(root, scroll)
         setContentView(root)
 
@@ -118,19 +121,24 @@ class IntroActivity : AppCompatActivity() {
             repeatCount = android.animation.ValueAnimator.INFINITE
             interpolator = android.view.animation.AccelerateDecelerateInterpolator()
         }
+        var shown = false
         fun update() {
             val child = scroll.getChildAt(0) ?: return
-            val canScrollDown = child.height - scroll.height - scroll.scrollY > px(12)
-            if (canScrollDown && arrow.visibility != View.VISIBLE) {
-                arrow.alpha = 0f; arrow.visibility = View.VISIBLE
+            val can = child.height - scroll.height - scroll.scrollY > px(12)
+            if (can == shown) return
+            shown = can
+            arrow.animate().cancel()
+            if (can) {
+                arrow.visibility = View.VISIBLE
                 arrow.animate().alpha(1f).setDuration(200).start()
                 if (!bounce.isStarted) bounce.start()
-            } else if (!canScrollDown && arrow.visibility == View.VISIBLE) {
+            } else {
                 arrow.animate().alpha(0f).setDuration(150).withEndAction {
-                    arrow.visibility = View.GONE; bounce.cancel(); arrow.translationY = 0f
+                    if (!shown) { arrow.visibility = View.GONE; bounce.cancel(); arrow.translationY = 0f }
                 }.start()
             }
         }
+        hintUpdate = { update() }
         scroll.viewTreeObserver.addOnScrollChangedListener { update() }
         scroll.viewTreeObserver.addOnGlobalLayoutListener { update() }
         scroll.getChildAt(0)?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> update() }
@@ -146,6 +154,10 @@ class IntroActivity : AppCompatActivity() {
         if (page == 0) renderLanguage() else renderStep()
         content.alpha = 0f
         content.animate().alpha(1f).setDuration(180).start()
+        // Yangi sahifa har doim tepadan boshlanadi; pastga ko'rsatkich yangi o'lchamga qarab darhol qayta hisoblanadi
+        scrollRef?.scrollTo(0, 0)
+        content.post { hintUpdate?.invoke() }
+        content.postDelayed({ hintUpdate?.invoke() }, 250)
     }
 
     // ===== 0-sahifa: til tanlash =====
