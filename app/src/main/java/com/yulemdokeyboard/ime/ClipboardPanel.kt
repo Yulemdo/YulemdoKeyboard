@@ -123,7 +123,7 @@ private fun clipStrings(lang: String): ClipStrings {
 
 class ClipboardPanel(
     context: Context,
-    private val baseHeight: Int,
+    var baseHeight: Int,
     private val onPaste: (String) -> Unit,
     private val onBack: () -> Unit
 ) : LinearLayout(context) {
@@ -211,6 +211,15 @@ class ClipboardPanel(
     }
 
     fun setLang(l: String) { lang = l; refresh() }
+
+    /** Ekran aylanganda balandlikni yangi o'lchamga moslaydi (panel qayta yaratilmaydi). */
+    fun applyBaseHeight(h: Int) {
+        baseHeight = h
+        layoutParams?.let {
+            it.height = if (longMode) baseHeight * 7 / 4 else baseHeight
+            layoutParams = it
+        }
+    }
 
     private fun setLongMode(v: Boolean) {
         longMode = v

@@ -80,13 +80,29 @@ class YulemdoInputMethodService : InputMethodService() {
         dismissPopups()
         searchMode = false
         searchQuery.setLength(0)
-        setInputView(onCreateInputView())
+        try { setInputView(onCreateInputView()) } catch (_: Exception) { }
     }
 
     // Gorizontal / vertikal almashganda o'lchamlar va menyular qayta hisoblanadi
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        rebuildInput()
+        // Klaviatura qayta yaratilmaydi (miltillash va xatolarsiz) - mavjud ko'rinishlar yangi o'lchamga moslanadi
+        try { dismissPopups(); applyOrientation() } catch (_: Exception) { }
+    }
+
+    private fun applyOrientation() {
+        if (!::root.isInitialized || !::keyboardView.isInitialized) return
+        val d = resources.displayMetrics.density
+        val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        toolbarView?.let { tb ->
+            tb.layoutParams?.let { it.height = ((if (land) 34 else 44) * d).toInt(); tb.layoutParams = it }
+        }
+        keyboardView.onOrientationChanged()
+        panelHeightPx = keyboardView.desiredHeight(4)
+        if (::emojiPanel.isInitialized && !searchMode) setEmojiPanelHeight(panelHeightPx)
+        if (::clipPanel.isInitialized) clipPanel.applyBaseHeight(panelHeightPx)
+        root.requestLayout()
+        if (::frame.isInitialized) frame.requestLayout()
     }
 
     // Gorizontal rejimda ham ekranni to'ldirib yubormasin

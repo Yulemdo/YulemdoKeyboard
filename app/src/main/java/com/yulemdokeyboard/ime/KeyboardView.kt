@@ -56,13 +56,14 @@ class KeyboardView @JvmOverloads constructor(
 
     // ===== O'lchamlar (dp) =====
     // Gorizontal rejimda ekran past bo'ladi - tugmalar past qilinadi
-    private val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    private val rowHeightPx = (if (landscape) 31f else 50f) * dp
-    private val rowGapPx = (if (landscape) 4f else 7f) * dp
+    // Ekran aylanganda klaviatura qayta yaratilmaydi - o'lchamlar har safar joriy yo'nalishdan olinadi (silliq o'tish)
+    private val landscape: Boolean get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    private val rowHeightPx: Float get() = (if (landscape) 31f else 50f) * dp
+    private val rowGapPx: Float get() = (if (landscape) 4f else 7f) * dp
     private val colGapPx = 5f * dp
     // Gorizontal rejimda klaviatura juda cho'zilib ketmasligi uchun kengligi cheklanadi va markazlanadi
     private var sidePad = 5f * dp
-    private val vertPad = (if (landscape) 4f else 8f) * dp
+    private val vertPad: Float get() = (if (landscape) 4f else 8f) * dp
     private val corner = 11f * dp
 
     // ===== Ranglar =====
@@ -183,7 +184,16 @@ class KeyboardView @JvmOverloads constructor(
 
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
+        onOrientationChanged()
+    }
+
+    /** Ekran gorizontal/vertikal almashganda: tugma o'lchamlari qayta hisoblanadi. */
+    fun onOrientationChanged() {
+        hidePreview()
         refreshTheme()
+        keyRects.clear()
+        hints.clear()
+        requestLayout()
         invalidate()
     }
 
