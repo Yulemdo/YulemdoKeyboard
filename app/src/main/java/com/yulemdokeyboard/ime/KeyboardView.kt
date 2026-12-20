@@ -674,7 +674,7 @@ class KeyboardView @JvmOverloads constructor(
             if (!backspaceHeld || k.code != SpecialCodes.BACKSPACE) return
             onKeyPressed?.invoke(k)
             repeatCount++
-            repeatHandler.postDelayed(this, if (repeatCount > 12) 30L else 65L)
+            repeatHandler.postDelayed(this, when { repeatCount > 25 -> 12L; repeatCount > 8 -> 20L; else -> 40L })
         }
     }
 
@@ -704,7 +704,7 @@ class KeyboardView @JvmOverloads constructor(
                 if (key?.code == SpecialCodes.BACKSPACE) {
                     backspaceHeld = true
                     onKeyPressed?.invoke(key)
-                    repeatHandler.postDelayed(repeatRunnable, 400L)
+                    repeatHandler.postDelayed(repeatRunnable, 330L)
                 }
                 invalidate()
                 return true

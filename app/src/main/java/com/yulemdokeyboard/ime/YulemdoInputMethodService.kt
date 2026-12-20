@@ -472,7 +472,11 @@ class YulemdoInputMethodService : InputMethodService() {
         val rowGap = (2 * d).toInt()
         val langList = LayoutStorage.getEnabledLanguages(this)
         // Ekranga sig'masa (masalan gorizontal rejim) ro'yxat 2-3 ustunga bo'linadi
-        val availH = screenH0 - (24 * d).toInt()
+        // Menyu butunlay globus tugmasidan tepada ochiladi (barmoq tagida qolmaydi)
+        val kvLoc = IntArray(2)
+        keyboardView.getLocationOnScreen(kvLoc)
+        val globeTop = (kvLoc[1] + (keyboardView.keyRectFor(SpecialCodes.LANG_SWITCH)?.top ?: (keyboardView.height / 2f))).toInt()
+        val availH = (globeTop - (20 * d).toInt()).coerceAtLeast((120 * d).toInt())
         var cols = 1
         while (cols < 3 && langList.size.let { (it + cols - 1) / cols } * (rowH + rowGap * 2) + pad * 2 > availH) cols++
         val colW = minOf((210 * d).toInt(), (screenW - (16 * d).toInt() - pad * 2) / cols)
@@ -533,8 +537,9 @@ class YulemdoInputMethodService : InputMethodService() {
         val keyTop = (loc[1] + (keyRect?.top ?: (keyboardView.height / 2f))).toInt()
         val keyBottom = (loc[1] + (keyRect?.bottom ?: (keyboardView.height / 2f))).toInt()
         val margin = (6 * d).toInt()
-        val gap = (6 * d).toInt()
-        val (x, y) = com.yulemdokeyboard.Ui.placePopup(keyLeft, keyTop, keyBottom, menuW, h, screenW, screenH, margin, gap)
+        val gap = (12 * d).toInt()
+        val (x, y0) = com.yulemdokeyboard.Ui.placePopup(keyLeft, keyTop, keyBottom, menuW, h, screenW, screenH, margin, gap)
+        val y = minOf(y0, keyTop - h - gap).coerceAtLeast(margin)
 
         // Barmoq ustidagi qatorni ajratib ko'rsatish
         fun rowAt(rx: Float, ry: Float): MenuRow? {
@@ -556,9 +561,10 @@ class YulemdoInputMethodService : InputMethodService() {
                 }
             }
         }
-        keyboardView.langMenuMove = { rx, ry -> highlight(rowAt(rx, ry)) }
+        var hovered = false
+        keyboardView.langMenuMove = { rx, ry -> val r = rowAt(rx, ry); if (r != null) hovered = true; highlight(r) }
         keyboardView.langMenuRelease = { rx, ry ->
-            val target = rowAt(rx, ry)
+            val target = if (hovered) rowAt(rx, ry) else null
             if (target != null) {
                 try { langMenu?.dismiss() } catch (_: Exception) { }
                 target.onClick()
