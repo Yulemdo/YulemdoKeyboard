@@ -50,9 +50,6 @@ class KeyboardView @JvmOverloads constructor(
     // Bunday tugmalar raqam ishorasini olmaydi, raqamlar qolgan harflarga bittadan suriladi.
     var altKeys: Map<String, String> = emptyMap()
     var spaceBadge = ""                 // til nomi yonidagi belgi (masalan V3)
-    // Tugmalardagi harflar uchun maxsus shrift (Yulemdo). null bo'lsa - tizim shrifti
-    var keyTypeface: android.graphics.Typeface? = null
-        set(v) { field = v; invalidate() }
 
     private val dp = resources.displayMetrics.density
     private val sp = resources.displayMetrics.scaledDensity
@@ -290,9 +287,7 @@ class KeyboardView @JvmOverloads constructor(
                         key.isSpecial -> 14f * sp
                         else -> 21f * sp
                     }
-                    textPaint.typeface = if (key.isSpecial) null else keyTypeface
                     canvas.drawText(label, cx, ty, textPaint)
-                    textPaint.typeface = null
                 }
                 hints[key]?.let {
                     canvas.drawText(it, rect.right - 5f * dp, rect.top + 12f * dp, hintPaint)
@@ -549,7 +544,6 @@ class KeyboardView @JvmOverloads constructor(
                     ).apply { cornerRadius = 12f * dp }
                 } else {
                     setTextColor(textPaint.color)
-                    typeface = keyTypeface ?: android.graphics.Typeface.DEFAULT
                 }
             }
             val letter = if (shiftOn) key.label.uppercase() else key.label
@@ -603,7 +597,6 @@ class KeyboardView @JvmOverloads constructor(
         try {
             val popup = ensurePreview()
             updatePreviewText(label, textPaint.color)
-            previewText?.typeface = keyTypeface ?: android.graphics.Typeface.DEFAULT
             val loc = IntArray(2)
             getLocationOnScreen(loc)
             val x = (loc[0] + rect.centerX() - previewW / 2f).toInt()

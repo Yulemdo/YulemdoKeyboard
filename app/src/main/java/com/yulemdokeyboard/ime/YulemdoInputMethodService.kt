@@ -48,16 +48,6 @@ class YulemdoInputMethodService : InputMethodService() {
 
     private var page = Page.LETTERS
     private var lang = Languages.UZ
-    private var yulTypeface: android.graphics.Typeface? = null
-
-    private fun yulemdoTypeface(): android.graphics.Typeface? {
-        if (yulTypeface == null) {
-            yulTypeface = try {
-                android.graphics.Typeface.createFromAsset(assets, "yulemdo.ttf")
-            } catch (_: Exception) { null }
-        }
-        return yulTypeface
-    }
 
     private var shiftOn = false
     private var capsLock = false
@@ -330,7 +320,6 @@ class YulemdoInputMethodService : InputMethodService() {
     private fun applySpaceLabel() {
         keyboardView.spaceLabel = Languages.spaceLabel(lang)
         keyboardView.spaceBadge = Languages.badge(lang)
-        keyboardView.keyTypeface = if (lang == Languages.YUL) yulemdoTypeface() else null
         keyboardView.invalidate()
     }
 
