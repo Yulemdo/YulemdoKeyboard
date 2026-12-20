@@ -85,6 +85,7 @@ object AppStrings {
             "• «sh», «ch», «oʻ» va «gʻ» ni yozsangiz, klaviatura ularni avtomatik ş, ç, ö va ğ ga aylantiradi.\n" +
             "• Raqamlar yuqori qatordagi harflarni bosib turganda çiqadi.\n" +
             "• Shift ni tez ikki marta bossangiz, CAPS LOCK yoqiladi.\n" +
+            "• Yuqoridagi panelda: emoji, şrift, nusxalanganlar va sozlamalar bor.\n" +
             "• Globus tugmasi tillarni almaştiradi: özbek, qoraqalpoq, ingliz, rus. Öz tilingizni «Klaviatura muharriri»da yaratişingiz mumkin.\n" +
             "• «Klaviatura muharriri»da tugmalarni özingizga qulay joylaştirasiz.",
         next = "Keyingisi",
@@ -98,8 +99,8 @@ object AppStrings {
     // ===== Русский =====
     private val ru = Pack(
         welcomeTitle = "Добро пожаловать!",
-        welcomeBody = "Yulemdo Клавиатура — удобная и красивая клавиатура для узбекского языка.\n\n" +
-            "Буквы нового алфавита — ö, ğ, ş, ç и знак ʼ — доступны в одно касание.",
+        welcomeBody = "Yulemdo Клавиатура — удобная и красивая клавиатура для русского, узбекского, каракалпакского и английского языков.\n\n" +
+            "Быстрый набор, эмодзи с поиском, история буфера обмена и свой редактор раскладки.",
         step1Title = "Шаг 1. Включите клавиатуру",
         step1Body = "Нажмите «Включить клавиатуру» и в списке включите «Yulemdo Клавиатура».",
         step2Title = "Шаг 2. Выберите клавиатуру",
@@ -108,7 +109,8 @@ object AppStrings {
         tipsBody = "• Долгое нажатие на «е» вводит «ё», а на «ь» — «ъ». Цифры вводятся долгим нажатием на буквы верхнего ряда.\n" +
             "• Удерживайте клавишу удаления — текст стирается непрерывно.\n" +
             "• Два быстрых нажатия на Shift включают CAPS LOCK.\n" +
-            "• Кнопка глобуса переключает язык: узбекский, каракалпакский, английский, русский. Свой язык можно создать в «Редакторе клавиатуры».\n" +
+            "• На верхней панели: эмодзи, стили текста, буфер обмена и настройки.\n" +
+            "• Кнопка глобуса переключает язык: русский, узбекский, каракалпакский, английский. Свой язык можно создать в «Редакторе клавиатуры».\n" +
             "• В «Редакторе клавиатуры» клавиши можно расставить по-своему.",
         next = "Далее",
         back = "Назад",
@@ -121,8 +123,8 @@ object AppStrings {
     // ===== English =====
     private val en = Pack(
         welcomeTitle = "Welcome!",
-        welcomeBody = "Yulemdo Keyboard is a beautiful, easy-to-use keyboard made for the Uzbek language.\n\n" +
-            "Letters of the new alphabet — ö, ğ, ş, ç and the apostrophe ʼ — are one tap away.",
+        welcomeBody = "Yulemdo Keyboard is a clean, beautiful and easy-to-use keyboard for English, Uzbek, Karakalpak and Russian.\n\n" +
+            "Fast typing, emoji with search, clipboard history and your own layout editor.",
         step1Title = "Step 1: Enable the keyboard",
         step1Body = "Tap “Enable keyboard” and turn on “Yulemdo Keyboard” in the list.",
         step2Title = "Step 2: Choose the keyboard",
@@ -131,7 +133,8 @@ object AppStrings {
         tipsBody = "• A clean, standard QWERTY layout — just type as usual.\n" +
             "• Long-press a letter in the top row to type its number.\n" +
             "• Double-tap Shift to turn on CAPS LOCK.\n" +
-            "• The globe key switches languages: Uzbek, Karakalpak, English, Russian. You can also create your own language in the keyboard editor.\n" +
+            "• The top bar has emoji, text styles, your clipboard and settings.\n" +
+            "• The globe key switches languages: English, Uzbek, Karakalpak, Russian. You can also create your own language in the keyboard editor.\n" +
             "• Use the “Keyboard editor” to arrange the keys your own way.",
         next = "Next",
         back = "Back",
@@ -154,7 +157,8 @@ object AppStrings {
         tipsBody = "• Qaraqalpaq álipbesine tán á, ǵ, í, ń, ó, ú háripleri klaviaturada tayar turadí.\n" +
             "• Háripti uzaq bassańíz, ústindegi san jazíladí.\n" +
             "• Shift túymesin tez eki ret bassańíz, CAPS LOCK qosíladí.\n" +
-            "• Globus túymesi tildi almastíradí: ózbek, qaraqalpaq, ingliz, rus. Óz tilińizdi «Klaviatura redaktorí»nda jaratíwíńíz múmkin.\n" +
+            "• Joqarídaǵí panelde: emoji, shrift, kóshirilgenler hám sazlawlar bar.\n" +
+            "• Globus túymesi tildi almastíradí: qaraqalpaq, ózbek, ingliz, rus. Óz tilińizdi «Klaviatura redaktorí»nda jaratíwíńíz múmkin.\n" +
             "• «Klaviatura redaktorí» arqalí túymelerdi ózińizge qolaylí jaylastíra alasíz.",
         next = "Keyingi",
         back = "Artqa",
