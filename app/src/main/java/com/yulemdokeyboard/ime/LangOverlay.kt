@@ -4,7 +4,13 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.os.SystemClock
+import android.view.animation.LinearInterpolator
+import java.util.Random
+import kotlin.math.sin
 import android.graphics.Rect
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -50,6 +56,14 @@ class LangOverlay(
     private var hovered: TextView? = null
     private var progress: ValueAnimator? = null
 
+    // ===== Koinot: pastga oqadigan mayda yulduzlar =====
+    private val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private var starX = FloatArray(0); private var starY = FloatArray(0)
+    private var starSpeed = FloatArray(0); private var starSize = FloatArray(0); private var starPhase = FloatArray(0)
+    private val startMs = SystemClock.uptimeMillis()
+    private var loop: ValueAnimator? = null
+    private var entered = false          // kirish animatsiyasi tugagach tugmalar sekin "suzib" turadi
+
     private val fg = if (night) Color.WHITE else Color.BLACK
     private val chipBg = if (night) Color.parseColor("#2EFFFFFF") else Color.parseColor("#1F000000")
     private val chipStroke = if (night) Color.parseColor("#55FFFFFF") else Color.parseColor("#44000000")
@@ -61,6 +75,7 @@ class LangOverlay(
 
     init {
         isClickable = true
+        setWillNotDraw(false)
         langs.forEach { l ->
             val name = Languages.nativeName(l) + Languages.badge(l).let { if (it.isNotEmpty()) "  $it" else "" }
             val tv = TextView(context).apply {
@@ -88,15 +103,18 @@ class LangOverlay(
     }
 
     private fun applyChipStyle(tv: TextView, active: Boolean, hover: Boolean) {
-        val bg = GradientDrawable().apply {
+        val top = if (night) Color.parseColor(if (active) "#52FFFFFF" else "#36FFFFFF") else Color.parseColor(if (active) "#40000000" else "#26000000")
+        val bot = if (night) Color.parseColor("#12FFFFFF") else Color.parseColor("#0F000000")
+        val bg = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bot)).apply {
             cornerRadius = 100 * d                   // to'liq yumaloq (capsule)
             when {
-                hover -> { setColor(fg); }
-                active -> { setColor(chipBg); setStroke((2 * d).toInt(), fg) }
-                else -> { setColor(chipBg); setStroke((1 * d).toInt(), chipStroke) }
+                hover -> { setColors(intArrayOf(fg, fg)) }
+                active -> setStroke((2 * d).toInt(), fg)
+                else -> setStroke((1 * d).toInt(), chipStroke)
             }
         }
         tv.background = bg
+        tv.elevation = 0f
         tv.setTextColor(if (hover) (if (night) Color.BLACK else Color.WHITE) else fg)
     }
 
@@ -148,12 +166,13 @@ class LangOverlay(
     // ===== Animatsiyalar =====
     private fun setShown(p: Float) {
         shown = p
-        val baseA = if (Build.VERSION.SDK_INT >= 31) 0x66 else 0xE0
-        val base = if (night) Color.BLACK else Color.WHITE
+        // Blur ustiga qorong'i/och qatlam: klaviatura tugmalari umuman bilinmaydi
+        val baseA = if (Build.VERSION.SDK_INT >= 31) 0x8C else 0xF2
+        val base = if (night) Color.parseColor("#05070F") else Color.parseColor("#F4F6FB")
         setBackgroundColor((base and 0x00FFFFFF) or (((baseA * p).toInt().coerceIn(0, 255)) shl 24))
         if (Build.VERSION.SDK_INT >= 31) {
             try {
-                val rad = 22f * p
+                val rad = 48f * p
                 blurTarget.setRenderEffect(
                     if (rad < 0.5f) null else RenderEffect.createBlurEffect(rad, rad, Shader.TileMode.CLAMP)
                 )
@@ -161,22 +180,77 @@ class LangOverlay(
         }
     }
 
+    private fun startLoop() {
+        if (loop != null) return
+        loop = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1000
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                if (entered && !closing) {
+                    val t = (SystemClock.uptimeMillis() - startMs) / 1000f
+                    chips.forEachIndexed { i, (_, tv) -> tv.translationY = sin(t * 1.6f + i * 0.9f) * 3f * d }
+                }
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    private fun initStars(w: Int, h: Int) {
+        val n = ((w * h) / (9000f * d * d)).toInt().coerceIn(40, 110)
+        val r = Random(7)
+        starX = FloatArray(n) { r.nextFloat() * w }
+        starY = FloatArray(n) { r.nextFloat() * (h + 40 * d) }
+        starSpeed = FloatArray(n) { (18f + r.nextFloat() * 80f) * d }     // px/s: pastga
+        starSize = FloatArray(n) { (0.6f + r.nextFloat() * 1.3f) * d }
+        starPhase = FloatArray(n) { r.nextFloat() * 6.28f }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0 && h > 0) initStars(w, h)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (starX.isEmpty() || shown <= 0.01f) return
+        val t = (SystemClock.uptimeMillis() - startMs) / 1000f
+        val span = height + 40 * d
+        val base = if (night) Color.WHITE else Color.parseColor("#2A3350")
+        for (i in starX.indices) {
+            val y = ((starY[i] + starSpeed[i] * t) % span) - 20 * d
+            val tw = 0.55f + 0.45f * sin(t * 2.2f + starPhase[i])
+            val fast = starSpeed[i] / (98f * d)
+            val a = (255 * shown * tw * (0.35f + 0.65f * fast)).toInt().coerceIn(0, 255)
+            starPaint.color = (base and 0x00FFFFFF) or (a shl 24)
+            starPaint.strokeWidth = starSize[i]
+            val len = starSpeed[i] * 0.05f          // tezroq yulduzlar izi cho'ziladi - harakat sezilib turadi
+            canvas.drawLine(starX[i], y - len, starX[i], y, starPaint)
+            if (starSize[i] > 1.3f * d) {           // yirik yulduzlarda yumshoq nur
+                starPaint.color = (base and 0x00FFFFFF) or ((a / 5) shl 24)
+                canvas.drawCircle(starX[i], y, starSize[i] * 3f, starPaint.apply { style = Paint.Style.FILL })
+            }
+        }
+    }
+
     private fun animateIn() {
-        val ox = origin[0]; val oy = origin[1]
+        startLoop()
+        // Tugmalar pastdan, koinot bo'ylab tepaga suzib chiqadi
+        val rise = (area.height().takeIf { it > 0 } ?: height) * 0.55f + 60 * d
         chips.forEachIndexed { i, (_, tv) ->
-            val cx = tv.left + tv.width / 2f
-            val cy = tv.top + tv.height / 2f
-            tv.translationX = ox - cx
-            tv.translationY = oy - cy
-            tv.scaleX = 0.15f; tv.scaleY = 0.15f
+            tv.translationX = 0f
+            tv.translationY = rise + (i % 3) * 22 * d
+            tv.scaleX = 0.82f; tv.scaleY = 0.82f
             tv.alpha = 0f
-            tv.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f)
-                .setStartDelay(i * 38L).setDuration(420)
-                .setInterpolator(OvershootInterpolator(1.15f)).start()
+            tv.animate().translationY(0f).scaleX(1f).scaleY(1f).alpha(1f)
+                .setStartDelay(i * 55L).setDuration(620)
+                .setInterpolator(android.view.animation.PathInterpolator(0.16f, 0.84f, 0.3f, 1f))
+                .withEndAction { if (i == chips.lastIndex) entered = true }.start()
         }
         progress?.cancel()
         progress = ValueAnimator.ofFloat(shown, 1f).apply {
-            duration = 260
+            duration = 420
             interpolator = DecelerateInterpolator()
             addUpdateListener { setShown(it.animatedValue as Float) }
             start()
@@ -187,18 +261,15 @@ class LangOverlay(
     fun close(thenRun: (() -> Unit)? = null) {
         if (closing) return
         closing = true
-        val ox = origin[0]; val oy = origin[1]
         chips.forEachIndexed { i, (_, tv) ->
-            val cx = tv.left + tv.width / 2f
-            val cy = tv.top + tv.height / 2f
             tv.animate().cancel()
-            tv.animate().translationX(ox - cx).translationY(oy - cy).scaleX(0.15f).scaleY(0.15f).alpha(0f)
-                .setStartDelay(i * 14L).setDuration(220)
+            tv.animate().translationY(tv.translationY - 90 * d).scaleX(0.9f).scaleY(0.9f).alpha(0f)
+                .setStartDelay(i * 20L).setDuration(240)
                 .setInterpolator(DecelerateInterpolator()).start()
         }
         progress?.cancel()
         progress = ValueAnimator.ofFloat(shown, 0f).apply {
-            duration = 260
+            duration = 300
             startDelay = 60
             addUpdateListener { setShown(it.animatedValue as Float) }
             addListener(object : AnimatorListenerAdapter() {
@@ -217,6 +288,7 @@ class LangOverlay(
     }
 
     private fun finish() {
+        loop?.cancel(); loop = null
         if (Build.VERSION.SDK_INT >= 31) { try { blurTarget.setRenderEffect(null) } catch (_: Exception) { } }
         (parent as? ViewGroup)?.removeView(this)
         onClosed()
