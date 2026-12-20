@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PathMeasure
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
@@ -85,6 +86,93 @@ class LangOverlay(
     // ===== Rang sozlamalari =====
     private val bgBase = if (night) Color.parseColor("#000000") else Color.parseColor("#FFFFFF")
     private val blurMaxPx = 22f * d       // klaviatura blur radiusi (Android 12+)
+
+    // ===== Chegara bo'ylab yuguruvchi qizil-sariq nur (panel ochilganda bir marta o'tadi) =====
+    private val borderRed = Color.parseColor("#FF3B30")
+    private val borderYellow = Color.parseColor("#FFC93C")
+    private var borderT = -1f                       // -1 = ko'rinmaydi, 0..1 = harakat
+    private var borderAnim: ValueAnimator? = null
+    private val borderPath = Path()
+    private val segPath = Path()
+    private val pm = PathMeasure()
+    private val borderRect = RectF()
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.BUTT
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    private fun lerpColor(a: Int, b: Int, x: Float): Int {
+        val f = x.coerceIn(0f, 1f)
+        fun ch(sh: Int) = (((a shr sh) and 0xFF) + ((((b shr sh) and 0xFF) - ((a shr sh) and 0xFF)) * f)).toInt()
+        return Color.rgb(ch(16), ch(8), ch(0))
+    }
+
+    private fun startBorder() {
+        borderAnim?.cancel()
+        borderAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1300
+            startDelay = 90
+            interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+            addUpdateListener { borderT = it.animatedValue as Float; invalidate() }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: Animator) { borderT = -1f; invalidate() }
+            })
+            start()
+        }
+    }
+
+    private fun cancelBorder() {
+        borderAnim?.removeAllListeners()
+        borderAnim?.cancel()
+        borderAnim = null
+        borderT = -1f
+    }
+
+    /** Panel chegarasi (chap -> pastki -> o'ng) bo'ylab o'tuvchi gradient: dum qizil, bosh sariq. */
+    private fun drawBorder(canvas: Canvas, w: Float, off: Float, bottom: Float) {
+        if (borderT < 0f) return
+        val inset = 1.5f * d
+        val r = cornerBottom - inset
+        borderPath.reset()
+        borderPath.moveTo(inset, off)
+        borderPath.lineTo(inset, bottom - inset - r)
+        borderRect.set(inset, bottom - inset - 2 * r, inset + 2 * r, bottom - inset)
+        borderPath.arcTo(borderRect, 180f, -90f)
+        borderPath.lineTo(w - inset - r, bottom - inset)
+        borderRect.set(w - inset - 2 * r, bottom - inset - 2 * r, w - inset, bottom - inset)
+        borderPath.arcTo(borderRect, 90f, -90f)
+        borderPath.lineTo(w - inset, off)
+
+        pm.setPath(borderPath, false)
+        val len = pm.length
+        if (len <= 0f) return
+        val segLen = len * 0.40f
+        val head = borderT * (len + segLen)
+        val tail = head - segLen
+        val s0 = tail.coerceAtLeast(0f)
+        val s1 = head.coerceAtMost(len)
+        if (s1 <= s0) return
+
+        val n = 36
+        val step = (s1 - s0) / n
+        for (i in 0 until n) {
+            val a = s0 + step * i
+            val b = a + step * 1.15f
+            val u = (((a + b) / 2f) - tail) / segLen          // 0 = dum, 1 = bosh
+            val alpha = Math.pow(u.coerceIn(0f, 1f).toDouble(), 1.4).toFloat()
+            val col = lerpColor(borderRed, borderYellow, u)
+            segPath.rewind()
+            pm.getSegment(a, b.coerceAtMost(len), segPath, true)
+            // yumshoq nur (keng, xira) + aniq chiziq
+            borderPaint.strokeWidth = 8f * d
+            borderPaint.color = (col and 0x00FFFFFF) or ((alpha * 0.22f * 255).toInt() shl 24)
+            canvas.drawPath(segPath, borderPaint)
+            borderPaint.strokeWidth = 2.6f * d
+            borderPaint.color = (col and 0x00FFFFFF) or ((alpha * 255).toInt() shl 24)
+            canvas.drawPath(segPath, borderPaint)
+        }
+    }
 
     private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = bgBase }
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -262,6 +350,7 @@ class LangOverlay(
 
         canvas.drawPath(panelPath, panelPaint)
         canvas.drawPath(panelPath, rimPaint)
+        drawBorder(canvas, w, off, bottom)
     }
 
     // ===== Animatsiyalar =====
@@ -273,12 +362,14 @@ class LangOverlay(
             addUpdateListener { setP(it.animatedValue as Float) }
             start()
         }
+        startBorder()
     }
 
     /** Panel yuqoriga silliq yig'ilib yopiladi; klaviatura o'zgarmaydi. */
     fun close(thenRun: (() -> Unit)? = null) {
         if (closing) return
         closing = true
+        cancelBorder()
         anim?.cancel()
         anim = ValueAnimator.ofFloat(p, 0f).apply {
             duration = 360
@@ -302,6 +393,7 @@ class LangOverlay(
     private fun finish() {
         if (finished) return
         finished = true
+        cancelBorder()
         clearBlur()
         (parent as? ViewGroup)?.removeView(this)
         onClosed()
