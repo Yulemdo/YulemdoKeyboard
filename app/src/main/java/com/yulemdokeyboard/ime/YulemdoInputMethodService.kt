@@ -299,10 +299,15 @@ class YulemdoInputMethodService : InputMethodService() {
             View.MeasureSpec.UNSPECIFIED
         )
         val h = minOf(grid.measuredHeight + pad * 2, (260 * d).toInt())
+        val screenH = resources.displayMetrics.heightPixels
         val loc = IntArray(2)
         anchor.getLocationOnScreen(loc)
-        val x = ((screenW - menuW) / 2)
-        val y = (loc[1] - h - 4 * d).toInt().coerceAtLeast(0)
+        val margin = (4 * d).toInt()
+        val gap = (4 * d).toInt()
+        val (x, y) = com.yulemdokeyboard.Ui.placePopup(
+            (screenW - menuW) / 2, loc[1], loc[1] + anchor.height, menuW, h, screenW, screenH, margin, gap
+        )
+        val above = y < loc[1]
         try {
             fontMenu = PopupWindow(box, menuW, h, false).apply {
                 isOutsideTouchable = true
@@ -312,7 +317,7 @@ class YulemdoInputMethodService : InputMethodService() {
                 animationStyle = 0
                 showAtLocation(root, Gravity.NO_GRAVITY, x, y)
             }
-            popIn(box)
+            popIn(box, pivotYBottom = above)
         } catch (_: Exception) { fontMenu = null }
     }
 
@@ -336,10 +341,27 @@ class YulemdoInputMethodService : InputMethodService() {
         super.onStartInputView(info, restarting)
         resetTyping()
         hideEmoji()
+        refreshThemeViews()
         loadLang()
         applySpaceLabel()
         showPage(Page.LETTERS)
         loadFont()
+    }
+
+    /**
+     * Ilovadagi quyosh/oy tugmasi bosilgan bo'lishi mumkin: klaviatura har ochilganda
+     * (maydonga bosilganda) o'z rangini (oq/qora) ilovaning joriy rejimiga moslab yangilaydi.
+     */
+    private fun refreshThemeViews() {
+        if (!::keyboardView.isInitialized) return
+        val bg = KeyboardView.backgroundColorFor(this)
+        root.setBackgroundColor(bg)
+        toolbarView?.setBackgroundColor(bg)
+        keyboardView.refreshTheme()
+        keyboardView.invalidate()
+        if (::emojiPanel.isInitialized) emojiPanel.setBackgroundColor(bg)
+        if (::clipPanel.isInitialized) clipPanel.setBackgroundColor(bg)
+        refreshFontIcon()
     }
 
     // ===== Sahifalar / tillar =====
@@ -388,13 +410,6 @@ class YulemdoInputMethodService : InputMethodService() {
     }
 
     private var langMenu: PopupWindow? = null
-
-    private fun otherKeyboardLabel() = when (lang) {
-        Languages.RU -> "Другая клавиатура"
-        Languages.EN -> "Other keyboard"
-        Languages.KAA -> "Basqa klaviatura"
-        else -> AppStrings.uzFor(lang, "Boşqa klaviatura")
-    }
 
     /**
      * Globus tugmasi bosib turilganda: yoqilgan tillar ro'yxati globus ustida ochiladi.
@@ -451,22 +466,24 @@ class YulemdoInputMethodService : InputMethodService() {
             val name = Languages.nativeName(l) + if (Languages.badge(l).isNotEmpty()) "  " + Languages.badge(l) else ""
             row(name, l == lang, false) { switchTo(l) }
         }
-        row(otherKeyboardLabel(), false, true) {
-            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
-        }
         box.measure(
             View.MeasureSpec.makeMeasureSpec(menuW, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.UNSPECIFIED
         )
         val h = box.measuredHeight
+        val screenH = resources.displayMetrics.heightPixels
 
-        // Menyu globus tugmasi ustida, uning chap chetiga tekislab ochiladi (barmoq tagida qolmaydi)
+        // Menyu globus tugmasiga moslashadi: ekranda qanday joy bo'lsa, shunga qarab yuqoriga yoki pastga,
+        // va chapga yoki o'ngga tekislanadi - burchakka yoki tor ekranga tiqilib qolmaydi.
         val loc = IntArray(2)
         keyboardView.getLocationOnScreen(loc)
         val keyRect = keyboardView.keyRectFor(SpecialCodes.LANG_SWITCH)
-        val x = ((loc[0] + (keyRect?.left ?: 0f)).toInt()).coerceIn(0, (screenW - menuW).coerceAtLeast(0))
-        val keyTop = loc[1] + (keyRect?.top ?: (keyboardView.height / 2f))
-        val y = (keyTop - h - 6 * d).toInt().coerceAtLeast(0)
+        val keyLeft = (loc[0] + (keyRect?.left ?: 0f)).toInt()
+        val keyTop = (loc[1] + (keyRect?.top ?: (keyboardView.height / 2f))).toInt()
+        val keyBottom = (loc[1] + (keyRect?.bottom ?: (keyboardView.height / 2f))).toInt()
+        val margin = (6 * d).toInt()
+        val gap = (6 * d).toInt()
+        val (x, y) = com.yulemdokeyboard.Ui.placePopup(keyLeft, keyTop, keyBottom, menuW, h, screenW, screenH, margin, gap)
 
         // Barmoq ustidagi qatorni ajratib ko'rsatish
         fun rowAt(rx: Float, ry: Float): MenuRow? {
@@ -507,7 +524,7 @@ class YulemdoInputMethodService : InputMethodService() {
                 animationStyle = 0
                 showAtLocation(root, Gravity.NO_GRAVITY, x, y)
             }
-            popIn(box)
+            popIn(box, pivotYBottom = y < keyTop)
         } catch (_: Exception) { langMenu = null }
     }
 

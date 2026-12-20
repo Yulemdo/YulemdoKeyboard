@@ -148,7 +148,7 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     /** Telefon temasi: yorug' rejimda oq, qorong'i rejimda qora oddiy klaviatura. */
-    private fun refreshTheme() {
+    fun refreshTheme() {
         val night = isNight(context)
         setBackgroundColor(backgroundColorFor(context))
         if (night) {
@@ -185,9 +185,12 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     companion object {
-        fun isNight(ctx: Context): Boolean =
-            (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
+        /**
+         * Klaviatura endi tizim tun/kun rejimiga emas, ilovadagi quyosh/oy tugmasiga qarab o'zgaradi:
+         * ilovada rejim almashtirilsa, klaviatura ham oq/qora bo'lib keyingi ochilishda (yoki darhol,
+         * agar ochiq bo'lsa) mos ravishda yangilanadi.
+         */
+        fun isNight(ctx: Context): Boolean = com.yulemdokeyboard.Ui.isNightPref(ctx)
 
         fun backgroundColorFor(ctx: Context): Int =
             if (isNight(ctx)) Color.parseColor("#000000") else Color.parseColor("#FFFFFF")
@@ -572,9 +575,13 @@ class KeyboardView @JvmOverloads constructor(
             val loc = IntArray(2)
             getLocationOnScreen(loc)
             val screenW = resources.displayMetrics.widthPixels
+            val screenH = resources.displayMetrics.heightPixels
             val margin = (4f * dp).toInt()
-            val x = (loc[0] + rect.centerX() - w / 2f).toInt().coerceIn(margin, screenW - w - margin)
-            val y = (loc[1] + rect.top - h - 4f * dp).toInt().coerceAtLeast(0)
+            val gap = (4f * dp).toInt()
+            val (x, y) = com.yulemdokeyboard.Ui.placePopup(
+                (loc[0] + rect.centerX() - w / 2f).toInt(), (loc[1] + rect.top).toInt(), (loc[1] + rect.bottom).toInt(),
+                w, h, screenW, screenH, margin, gap
+            )
             hintPopup = PopupWindow(box, w, h, false).apply {
                 isTouchable = false
                 isFocusable = false
@@ -623,8 +630,14 @@ class KeyboardView @JvmOverloads constructor(
             updatePreviewText(label, textPaint.color)
             val loc = IntArray(2)
             getLocationOnScreen(loc)
-            val x = (loc[0] + rect.centerX() - previewW / 2f).toInt()
-            val y = (loc[1] + rect.top - previewH - 4f * dp).toInt().coerceAtLeast(0)
+            val screenW = resources.displayMetrics.widthPixels
+            val screenH = resources.displayMetrics.heightPixels
+            val margin = (4f * dp).toInt()
+            val gap = (4f * dp).toInt()
+            val (x, y) = com.yulemdokeyboard.Ui.placePopup(
+                (loc[0] + rect.centerX() - previewW / 2f).toInt(), (loc[1] + rect.top).toInt(), (loc[1] + rect.bottom).toInt(),
+                previewW, previewH, screenW, screenH, margin, gap
+            )
             if (popup.isShowing) popup.update(x, y, previewW, previewH)
             else popup.showAtLocation(this, Gravity.NO_GRAVITY, x, y)
             if (hints[key] != null) previewHandler.postDelayed(hintPreviewRunnable, 350L)

@@ -51,6 +51,34 @@ object Ui {
 
     fun withAlpha(color: Int, alpha: Int): Int = (color and 0x00FFFFFF) or (alpha.coerceIn(0, 255) shl 24)
 
+    /**
+     * Ilovaning tun/kun sozlamasini to'g'ridan-to'g'ri SharedPreferences'dan o'qiydi.
+     * Klaviatura (InputMethodService) Activity emas, shuning uchun u tizim tun rejimiga emas,
+     * aynan shu qiymatga qarab o'zgaradi - ilovadagi quyosh/oy tugmasi bosilganda klaviatura ham darhol moslashadi.
+     */
+    fun isNightPref(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_NIGHT, true)
+
+    /**
+     * Pop-up (menyu, preview, hint) uchun joy hisoblaydi: ekran ichida qoladi va kerak bo'lsa
+     * yuqori-pastga aylantiradi. Natija - ekrandagi (x, y) chap-yuqori burchak koordinatasi.
+     * anchorTop/anchorBottom - ekrandagi nishon (tugma) ning tepa/pastki chegarasi.
+     */
+    fun placePopup(
+        anchorX: Int, anchorTop: Int, anchorBottom: Int,
+        popupW: Int, popupH: Int, screenW: Int, screenH: Int, marginPx: Int, gapPx: Int
+    ): Pair<Int, Int> {
+        val x = anchorX.coerceIn(marginPx, (screenW - popupW - marginPx).coerceAtLeast(marginPx))
+        val aboveY = anchorTop - popupH - gapPx
+        val y = if (aboveY >= marginPx) aboveY
+        else {
+            val belowY = anchorBottom + gapPx
+            if (belowY + popupH + marginPx <= screenH) belowY
+            else (screenH - popupH - marginPx).coerceAtLeast(marginPx)
+        }
+        return x to y
+    }
+
     // ===== Rejim =====
     fun applyTheme(activity: Activity) {
         night = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_NIGHT, true)
