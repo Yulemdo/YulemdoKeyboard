@@ -1,1 +1,0 @@
-Yulemdo OpenSource Project
