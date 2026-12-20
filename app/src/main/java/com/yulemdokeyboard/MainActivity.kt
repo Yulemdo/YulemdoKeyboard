@@ -105,7 +105,7 @@ class MainActivity : AppCompatActivity() {
             addView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         // Orqa fon: suyuq (liquid) animatsiya; burchakda matnsiz rejim tugmasi (quyosh / oy)
-        val frame = FrameLayout(this).apply { background = Ui.appBackground(this@MainActivity) }
+        val frame = LiquidFrame(this).apply { background = Ui.appBackground(this@MainActivity) }
         frame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         frame.addView(
             Ui.themeToggle(this),

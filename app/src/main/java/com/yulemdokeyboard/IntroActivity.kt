@@ -47,7 +47,7 @@ class IntroActivity : AppCompatActivity() {
         Ui.applyTheme(this)
         page = savedInstanceState?.getInt("page") ?: 0   // rejim almashganda sahifa saqlanadi
 
-        val root = FrameLayout(this)
+        val root = LiquidFrame(this)
         root.background = Ui.appBackground(this)
         val scroll = ScrollView(this)
         scroll.isFillViewport = true

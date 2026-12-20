@@ -21,6 +21,7 @@ import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.Button
+import android.widget.FrameLayout
 import androidx.core.view.WindowCompat
 import kotlin.math.cos
 import kotlin.math.min
@@ -258,10 +259,11 @@ class GlassBackground(private val night: Boolean) : Drawable() {
         Blob(Color.parseColor("#D9381E"), 0.04f, 0.30f, 0.08f, 0.16f, 0.20f, 0.50f, 0.00020f, 2.3f)    // to'q qizil (chap chet)
     )
 
+    // Tugmalardan tashqarida gradient tiniq (aniq chekkali); tugma ichida esa LiquidFrame uni xiralashtiradi (blur).
     private fun shaderFor(bl: Blob): android.graphics.Shader = bl.shader ?: android.graphics.RadialGradient(
         0f, 0f, 1f,
-        intArrayOf(Ui.withAlpha(bl.color, alpha), Ui.withAlpha(bl.color, (alpha * 0.55f).toInt()), Ui.withAlpha(bl.color, 0)),
-        floatArrayOf(0f, 0.4f, 1f), android.graphics.Shader.TileMode.CLAMP
+        intArrayOf(Ui.withAlpha(bl.color, alpha), Ui.withAlpha(bl.color, (alpha * 0.9f).toInt()), Ui.withAlpha(bl.color, (alpha * 0.4f).toInt()), Ui.withAlpha(bl.color, 0)),
+        floatArrayOf(0f, 0.5f, 0.82f, 1f), android.graphics.Shader.TileMode.CLAMP
     ).also { bl.shader = it }
 
     override fun draw(canvas: Canvas) {
@@ -332,7 +334,18 @@ class GlassDrawable(
         }
     }
 
+    /** Shu shisha tugma orqasini xiralashtirish (backdrop blur) uchun ota LiquidFrame'ga xabar beradi. */
+    private fun registerWithFrame() {
+        var cb: Callback? = callback
+        while (cb is Drawable) cb = cb.callback
+        val v = cb as? View ?: return
+        var par = v.parent
+        while (par != null && par !is LiquidFrame) par = par.parent
+        (par as? LiquidFrame)?.registerGlass(v, radius)
+    }
+
     override fun draw(canvas: Canvas) {
+        if (!solid) registerWithFrame()
         val b = bounds
         val h = b.height().toFloat().coerceAtLeast(1f)
         rect.set(b.left + 0.5f, b.top + 0.5f, b.right - 0.5f, b.bottom - 0.5f)
@@ -376,4 +389,56 @@ class GlassDrawable(
     override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+}
+
+
+/**
+ * Suyuq fonli kadr + "haqiqiy oyna" effekti: ichidagi shisha tugmalar (GlassDrawable) orqasida
+ * fon gradienti xiralashgan (blur) ko'rinadi, tugmadan tashqarida esa tiniq qoladi.
+ * Blur Android 12+ da (RenderEffect). Eski versiyada tugmalar avvalgidek shaffof shisha bo'lib qoladi.
+ */
+class LiquidFrame(context: Context) : FrameLayout(context) {
+    private val glass = java.util.WeakHashMap<View, Float>()
+    private var node: android.graphics.RenderNode? = null
+    private val clip = Path()
+    private val clipRect = RectF()
+    private val tmp = android.graphics.Rect()
+
+    init { setWillNotDraw(false) }
+
+    fun registerGlass(v: View, radius: Float) { glass[v] = radius }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        drawBackdrops(canvas)
+        super.dispatchDraw(canvas)
+    }
+
+    private fun drawBackdrops(canvas: Canvas) {
+        if (android.os.Build.VERSION.SDK_INT < 31 || !canvas.isHardwareAccelerated) return
+        val bg = background ?: return
+        if (glass.isEmpty() || width <= 0 || height <= 0) return
+        try {
+            val n = node ?: android.graphics.RenderNode("glassBackdrop").also { node = it }
+            n.setPosition(0, 0, width, height)
+            val r = 26f * resources.displayMetrics.density
+            n.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP))
+            val rc = n.beginRecording()
+            bg.setBounds(0, 0, width, height)
+            bg.draw(rc)
+            n.endRecording()
+
+            for ((v, radius) in glass.entries.toList()) {
+                if (!v.isAttachedToWindow || !v.isShown || v.width <= 0 || v.height <= 0) continue
+                tmp.set(0, 0, v.width, v.height)
+                offsetDescendantRectToMyCoords(v, tmp)
+                clipRect.set(tmp.left.toFloat(), tmp.top.toFloat(), tmp.right.toFloat(), tmp.bottom.toFloat())
+                clip.reset()
+                clip.addRoundRect(clipRect, radius, radius, Path.Direction.CW)
+                canvas.save()
+                canvas.clipPath(clip)
+                canvas.drawRenderNode(n)
+                canvas.restore()
+            }
+        } catch (_: Throwable) { }
+    }
 }
