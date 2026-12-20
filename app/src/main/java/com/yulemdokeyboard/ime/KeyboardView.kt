@@ -723,31 +723,82 @@ class KeyboardView @JvmOverloads constructor(
         super.onDetachedFromWindow()
     }
 
+    // Ko'p barmoqli (rollover) kiritish: ikkinchi barmoq birinchisi ko'tarilmasdan bosilsa, birinchi tugma
+    // darhol yoziladi va kuzatuv yangi barmoqqa o'tadi -> juda tez yozganda harf tushib qolmaydi.
+    private var activePointerId = -1
+
+    private fun beginPress(x: Float, y: Float, time: Long) {
+        langMenuActive = false
+        val key = findKeyAt(x, y)
+        downTime = time
+        stopRepeat()
+        longPressConsumed = false
+        pressedKey = key
+        if (key != null) com.yulemdokeyboard.Haptics.tick(context)
+        showPreview(key)
+        if (key?.code == SpecialCodes.BACKSPACE) {
+            backspaceHeld = true
+            onKeyPressed?.invoke(key)
+            repeatHandler.postDelayed(repeatRunnable, 330L)
+        } else if (key != null && repeatsOnHold(key)) {
+            repeatCount = 0
+            repeatHandler.postDelayed(charRepeatRunnable, 400L)
+        }
+        invalidate()
+    }
+
+    /** Faol barmoq ko'tarilganda (yoki uni yangi barmoq almashtirganda) tugmani yozadi va holatni tozalaydi. */
+    private fun endPress(x: Float, y: Float, rawX: Float, rawY: Float) {
+        if (langMenuActive) {
+            langMenuActive = false
+            longPressConsumed = false
+            stopRepeat()
+            startRelease(pressedKey)
+            pressedKey = null
+            hidePreview()
+            invalidate()
+            langMenuRelease?.invoke(rawX, rawY)
+            return
+        }
+        val key = findKeyAt(x, y)
+        val wasBackspace = backspaceHeld
+        val consumed = longPressConsumed
+        longPressConsumed = false
+        stopRepeat()
+        startRelease(pressedKey)
+        pressedKey = null
+        hidePreview()
+        invalidate()
+        if (key != null && !wasBackspace && !consumed) {
+            onKeyPressed?.invoke(key)
+        }
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                langMenuActive = false
-                val key = findKeyAt(event.x, event.y)
-                downTime = event.eventTime
-                stopRepeat()
-                longPressConsumed = false
-                pressedKey = key
-                if (key != null) com.yulemdokeyboard.Haptics.tick(context)
-                showPreview(key)
-                if (key?.code == SpecialCodes.BACKSPACE) {
-                    backspaceHeld = true
-                    onKeyPressed?.invoke(key)
-                    repeatHandler.postDelayed(repeatRunnable, 330L)
-                } else if (key != null && repeatsOnHold(key)) {
-                    repeatCount = 0
-                    repeatHandler.postDelayed(charRepeatRunnable, 400L)
+                activePointerId = event.getPointerId(0)
+                beginPress(event.x, event.y, event.eventTime)
+                return true
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (langMenuActive) return true   // til menyusi ochiq: qo'shimcha barmoqlar hisobga olinmaydi
+                val ni = event.actionIndex
+                val ai = event.findPointerIndex(activePointerId)
+                if (activePointerId != -1 && ai >= 0) {
+                    // Oldingi tugma hali ko'tarilmagan bo'lsa ham, endi yoziladi (tez yozishda tushib qolmasligi uchun)
+                    endPress(event.getX(ai), event.getY(ai), event.rawX, event.rawY)
                 }
-                invalidate()
+                activePointerId = event.getPointerId(ni)
+                beginPress(event.getX(ni), event.getY(ni), event.eventTime)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                if (activePointerId == -1) return true
+                val pi = event.findPointerIndex(activePointerId)
+                if (pi < 0) return true
                 if (langMenuActive) { langMenuMove?.invoke(event.rawX, event.rawY); return true }
-                val key = findKeyAt(event.x, event.y)
+                val key = findKeyAt(event.getX(pi), event.getY(pi))
                 if (key != pressedKey) {
                     stopRepeat()
                     longPressConsumed = false
@@ -763,34 +814,23 @@ class KeyboardView @JvmOverloads constructor(
                 }
                 return true
             }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val id = event.getPointerId(event.actionIndex)
+                if (id != activePointerId) return true   // bu barmoqning tugmasi allaqachon yozilgan
+                val pi = event.actionIndex
+                activePointerId = -1
+                endPress(event.getX(pi), event.getY(pi), event.rawX, event.rawY)
+                return true
+            }
             MotionEvent.ACTION_UP -> {
-                if (langMenuActive) {
-                    langMenuActive = false
-                    longPressConsumed = false
-                    stopRepeat()
-                    startRelease(pressedKey)
-                    pressedKey = null
-                    hidePreview()
-                    invalidate()
-                    langMenuRelease?.invoke(event.rawX, event.rawY)
-                    return true
-                }
-                val key = findKeyAt(event.x, event.y)
-                val held = event.eventTime - downTime
-                val wasBackspace = backspaceHeld
-                val consumed = longPressConsumed
-                longPressConsumed = false
-                stopRepeat()
-                startRelease(pressedKey)
-                pressedKey = null
-                hidePreview()
-                invalidate()
-                if (key != null && !wasBackspace && !consumed) {
-                    onKeyPressed?.invoke(key)
-                }
+                val wasActive = activePointerId != -1
+                val pi = event.findPointerIndex(activePointerId).let { if (it >= 0) it else 0 }
+                activePointerId = -1
+                if (wasActive) endPress(event.getX(pi), event.getY(pi), event.rawX, event.rawY)
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                activePointerId = -1
                 val wasMenu = langMenuActive
                 langMenuActive = false
                 langMenuMove?.invoke(-1f, -1f)
