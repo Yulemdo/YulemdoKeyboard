@@ -202,47 +202,60 @@ class ThemeToggleView(context: Context) : View(context) {
 
 
 /**
- * Harakatlanuvchi orqa fon: olovrang (to'q sariq / qizil / amber) va oq yorug'lik dog'lari
- * sekin suzib yuradi. Tunda qora, kunduzi oq asos ustida.
+ * AI-chat uslubidagi "suyuq" orqa fon: katta, juda yumshoq rangli yorug'lik dog'lari
+ * sekin oqib, cho'zilib, aylanib turadi (Gemini kabi). Rang kuchsiz - matn va shisha ustun turadi.
  */
 class GlassBackground(private val night: Boolean) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val base = if (night) Color.BLACK else Color.WHITE
 
-    // x, y (ulush), radius (ulush), rang, tezlik, faza
-    private class Blob(val x: Float, val y: Float, val r: Float, val color: Int, val speed: Float, val phase: Float)
+    private class Blob(
+        val color: Int, val x: Float, val y: Float,      // markaz (ekran ulushi)
+        val ax: Float, val ay: Float,                    // harakat amplitudasi
+        val size: Float,                                 // radius (katta tomon ulushi)
+        val stretch: Float,                              // cho'zilish (suyuqlik)
+        val speed: Float, val phase: Float
+    ) {
+        var shader: android.graphics.Shader? = null
+    }
 
+    private val alpha = if (night) 0x55 else 0x4A
     private val blobs = listOf(
-        Blob(0.20f, 0.15f, 0.80f, Color.parseColor("#FF5A1F"), 0.00021f, 0f),
-        Blob(0.85f, 0.40f, 0.70f, Color.parseColor("#FFB000"), 0.00017f, 2.1f),
-        Blob(0.30f, 0.85f, 0.85f, Color.parseColor("#FF2D3D"), 0.00014f, 4.0f),
-        Blob(0.75f, 0.90f, 0.60f, Color.WHITE, 0.00023f, 1.0f)
+        Blob(Color.parseColor("#4285F4"), 0.22f, 0.78f, 0.20f, 0.10f, 0.62f, 0.45f, 0.00011f, 0.0f),   // ko'k
+        Blob(Color.parseColor("#9B72CB"), 0.78f, 0.70f, 0.18f, 0.12f, 0.58f, 0.40f, 0.00009f, 1.7f),   // binafsha
+        Blob(Color.parseColor("#FF6B4A"), 0.50f, 0.98f, 0.26f, 0.08f, 0.55f, 0.50f, 0.00013f, 3.1f),   // olovrang
+        Blob(Color.parseColor("#D96570"), 0.88f, 0.22f, 0.12f, 0.14f, 0.45f, 0.35f, 0.00008f, 4.4f)    // pushti
     )
+
+    private fun shaderFor(bl: Blob): android.graphics.Shader = bl.shader ?: android.graphics.RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(Ui.withAlpha(bl.color, alpha), Ui.withAlpha(bl.color, alpha / 2), Ui.withAlpha(bl.color, 0)),
+        floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP
+    ).also { bl.shader = it }
 
     override fun draw(canvas: Canvas) {
         val b = bounds
         canvas.drawColor(base)
-        val time = android.os.SystemClock.uptimeMillis().toFloat()
+        val t = android.os.SystemClock.uptimeMillis().toFloat()
         val big = maxOf(b.width(), b.height()).toFloat()
         for (bl in blobs) {
-            val ang = time * bl.speed * 6.2832f + bl.phase
-            val cx = b.left + b.width() * (bl.x + 0.18f * kotlin.math.cos(ang))
-            val cy = b.top + b.height() * (bl.y + 0.12f * kotlin.math.sin(ang * 0.8f))
-            val rad = big * bl.r * (1f + 0.06f * kotlin.math.sin(ang * 1.3f))
-            val isWhite = bl.color == Color.WHITE
-            val a = when {
-                isWhite -> if (night) 0x38 else 0xCC
-                night -> 0x66
-                else -> 0x5C
-            }
-            paint.shader = android.graphics.RadialGradient(
-                cx, cy, rad, intArrayOf(Ui.withAlpha(bl.color, a), Ui.withAlpha(bl.color, 0)),
-                null, android.graphics.Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(b, paint)
+            val ang = t * bl.speed * 6.2832f + bl.phase
+            val cx = b.left + b.width() * (bl.x + bl.ax * kotlin.math.sin(ang))
+            val cy = b.top + b.height() * (bl.y + bl.ay * kotlin.math.cos(ang * 0.77f))
+            // Suyuqdek: cho'zilish va burilish sekin o'zgaradi
+            val breathe = 1f + 0.12f * kotlin.math.sin(ang * 1.9f)
+            val rx = big * bl.size * breathe
+            val ry = rx * (1f - bl.stretch * 0.5f * (1f + kotlin.math.sin(ang * 1.3f + 1f)) * 0.5f)
+            canvas.save()
+            canvas.translate(cx, cy)
+            canvas.rotate(Math.toDegrees((ang * 0.6f).toDouble()).toFloat() % 360f)
+            canvas.scale(rx, ry.coerceAtLeast(rx * 0.35f))
+            paint.shader = shaderFor(bl)
+            canvas.drawCircle(0f, 0f, 1f, paint)
+            canvas.restore()
         }
         paint.shader = null
-        invalidateSelf()   // keyingi kadr: doimiy sekin harakat
+        invalidateSelf()
     }
 
     override fun setAlpha(alpha: Int) {}
