@@ -298,9 +298,60 @@ class YulemdoInputMethodService : InputMethodService() {
     }
 
     private fun toggleFont() {
-        if (fontStyle != null) { setFont(null); return }
+        if (fontStyle != null) { chooseFont(null); return }
         val last = FontStyles.byId(FontStyles.getLast(this), lang)
-        if (last == null) showFontMenu(fontIcon) else setFont(last)
+        if (last == null) showFontMenu(fontIcon) else chooseFont(last)
+    }
+
+    /** Shriftni yoqadi / o'chiradi va mos tilda qisqa xabar ko'rsatadi. */
+    private fun chooseFont(st: FontStyles.Style?) {
+        setFont(st)
+        showNotice(fontNotice(st != null))
+    }
+
+    /** Xabar tili: klaviatura tili; o'z (custom) tilda - ilova tili. */
+    private fun fontNotice(on: Boolean): String {
+        val l = if (Languages.isBuiltin(lang)) lang else (AppStrings.getLang(this) ?: AppStrings.UZ)
+        return when (l) {
+            AppStrings.RU -> if (on) "Шрифт включён" else "Шрифт выключен"
+            AppStrings.EN -> if (on) "Font enabled" else "Font disabled"
+            AppStrings.KAA -> if (on) "Shrift qosíldí" else "Shrift óshirildi"
+            else -> AppStrings.uzFor(l, if (on) "Şrift yoqildi" else "Şrift öçirildi")
+        }
+    }
+
+    private var noticeView: TextView? = null
+
+    /** Klaviatura ustida qisqa, yumshoq paydo bo'lib yo'qoladigan xabar (har bosishda yangisi eskisini almashtiradi). */
+    private fun showNotice(msg: String) {
+        if (!::frame.isInitialized) return
+        val d = resources.displayMetrics.density
+        val night = KeyboardView.isNight(this)
+        noticeView?.let { old -> old.animate().cancel(); (old.parent as? ViewGroup)?.removeView(old) }
+        val tv = TextView(this).apply {
+            text = msg
+            textSize = 14f
+            maxLines = 1
+            gravity = Gravity.CENTER
+            setTextColor(if (night) Color.WHITE else Color.BLACK)
+            setPadding((18 * d).toInt(), (8 * d).toInt(), (18 * d).toInt(), (8 * d).toInt())
+            background = com.yulemdokeyboard.Ui.glassPopup(night, 20 * d, d)
+            elevation = 8 * d
+            alpha = 0f
+        }
+        noticeView = tv
+        frame.addView(
+            tv,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = (5 * d).toInt() }
+        )
+        tv.translationY = -6 * d
+        tv.animate().alpha(1f).translationY(0f).setDuration(140).withEndAction {
+            tv.animate().alpha(0f).setStartDelay(1100).setDuration(220).withEndAction {
+                (tv.parent as? ViewGroup)?.removeView(tv)
+                if (noticeView === tv) noticeView = null
+            }.start()
+        }.start()
     }
 
     private fun normalLabel() = when (lang) {
@@ -352,8 +403,8 @@ class YulemdoInputMethodService : InputMethodService() {
                 setMargins(cellMargin, cellMargin, cellMargin, cellMargin)
             })
         }
-        cell(normalLabel(), fontStyle == null) { setFont(null) }
-        styles.forEach { st -> cell(FontStyles.apply(st, sample), fontStyle?.id == st.id) { setFont(st) } }
+        cell(normalLabel(), fontStyle == null) { chooseFont(null) }
+        styles.forEach { st -> cell(FontStyles.apply(st, sample), fontStyle?.id == st.id) { chooseFont(st) } }
 
         val box = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
@@ -445,6 +496,54 @@ class YulemdoInputMethodService : InputMethodService() {
         return KeyboardLayout(l.name, l.rows + 1, l.cols, keys)
     }
 
+    // Belgilar sahifasi uchun qatorlar (0 = raqamlar qatori o'rnida, 1..3 = harf qatorlari o'rnida)
+    private val symPools: Map<Int, List<List<String>>> = mapOf(
+        1 to listOf(
+            "1234567890".map { it.toString() },
+            listOf("-", "+", "@", "#", "$", "€", "£", "&", "_", "(", ")"),
+            listOf("[", "]", "/", "*", "\"", "'", ":", ";", "!", "?", "~"),
+            listOf("^", "=", "%", "<", ">", "{", "}", "\\", "|", "`")
+        ),
+        2 to listOf(
+            listOf("`", "|", "•", "√", "π", "÷", "×", "§", "∆", "°"),
+            listOf("±", "∞", "¢", "¥", "₽", "₴", "™", "©", "®", "✓", "‰"),
+            listOf("{", "}", "<", ">", "%", "¶", "†", "‡", "…", "≈", "≠"),
+            listOf("≤", "≥", "¿", "¡", "«", "»", "‹", "›", "“", "”")
+        )
+    )
+
+    /**
+     * Belgilar sahifasi harf sahifasining AYNAN o'zidek joylashadi: shift o'rnida "=\\<" / "123",
+     * pastki qatorda "123" o'rnida "ABC"; globus, vergul, space, nuqta, enter, backspace - o'sha joyda, o'sha kenglikda.
+     * Faqat harf va raqam tugmalari o'rnida belgilar chiqadi. (Foydalanuvchi muharrirda o'z belgilar sahifasini
+     * saqlagan bo'lsa - o'sha ishlatiladi.)
+     */
+    private fun alignedSymbols(pageNo: Int): KeyboardLayout {
+        if (LayoutStorage.hasCustomSymbols(this, pageNo)) return LayoutStorage.getSymbolsLayout(this, pageNo)
+        val base = withNumberRow(letterLayout())
+        val pools = symPools.getValue(pageNo)
+        val used = IntArray(pools.size)
+        val toggleLabel = if (pageNo == 1) "=\\<" else "123"
+        val toggleCode = if (pageNo == 1) SpecialCodes.SYMBOLS2 else SpecialCodes.SYMBOLS1
+        val spaceRow = base.keys.firstOrNull { it.code == SpecialCodes.SPACE }?.row ?: Int.MAX_VALUE
+        val keys = mutableListOf<KeyData>()
+        base.keys.sortedWith(compareBy<KeyData>({ it.row }, { it.col })).forEach { k ->
+            when {
+                k.isSpecial && k.code == SpecialCodes.SHIFT ->
+                    keys.add(k.copy(label = toggleLabel, code = toggleCode))
+                k.isSpecial && k.code == SpecialCodes.SYMBOLS ->
+                    keys.add(k.copy(label = "ABC", code = SpecialCodes.LETTERS))
+                k.isSpecial || k.row == spaceRow || k.row >= pools.size -> keys.add(k.copy())
+                else -> {
+                    val pool = pools[k.row]
+                    val i = used[k.row]++
+                    if (i < pool.size) keys.add(k.copy(label = pool[i], code = pool[i]))
+                }
+            }
+        }
+        return KeyboardLayout(base.name, base.rows, base.cols, keys)
+    }
+
     private fun showPage(p: Page) {
         page = p
         shiftOn = false
@@ -459,8 +558,8 @@ class YulemdoInputMethodService : InputMethodService() {
             }
         keyboardView.layoutModel = when (p) {
             Page.LETTERS -> withNumberRow(letterLayout())
-            Page.SYM1 -> LayoutStorage.getSymbolsLayout(this, 1)
-            Page.SYM2 -> LayoutStorage.getSymbolsLayout(this, 2)
+            Page.SYM1 -> alignedSymbols(1)
+            Page.SYM2 -> alignedSymbols(2)
         }
     }
 
@@ -525,7 +624,11 @@ class YulemdoInputMethodService : InputMethodService() {
             kl[0] - fl[0] + keyboardView.width, kl[1] - fl[1] + keyboardView.height
         )
         langOverlay = ov
-        frame.addView(ov, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // MUHIM: MATCH_PARENT emas, aniq balandlik. Aks holda WRAP_CONTENT frame butun ekranga cho'zilib,
+        // klaviatura yuqoriga siljib ketardi. Endi frame o'lchami o'zgarmaydi - klaviatura joyida turadi.
+        val ovH = if (root.height > 0) root.height else frame.height
+        if (ovH <= 0) { langOverlay = null; return }
+        frame.addView(ov, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ovH, Gravity.TOP or Gravity.START))
         keyboardView.langMenuMove = { rx, ry -> ov.hover(rx, ry) }
         keyboardView.langMenuRelease = { _, _ -> ov.clearHover() }   // oyna ochiq qoladi
     }

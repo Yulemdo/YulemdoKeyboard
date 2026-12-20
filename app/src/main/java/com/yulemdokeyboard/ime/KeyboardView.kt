@@ -33,9 +33,22 @@ class KeyboardView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
+    // Sahifa (harf / belgi) almashganda harflar yumshoq paydo bo'ladi; tugmalar joyi va o'lchami o'zgarmaydi
+    private var labelAlpha = 1f
+    private val labelAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 160
+        addUpdateListener { labelAlpha = it.animatedValue as Float; invalidate() }
+    }
+
     var layoutModel: KeyboardLayout? = null
         set(value) {
+            val hadModel = field != null
             field = value
+            if (hadModel && width > 0) {
+                labelAnim.cancel()
+                labelAlpha = 0.2f
+                labelAnim.start()
+            }
             requestLayout()
             computeRects()
             invalidate()
@@ -332,7 +345,10 @@ class KeyboardView @JvmOverloads constructor(
                         key.isSpecial -> 14f * sp
                         else -> 21f * sp
                     }
+                    val fade = !key.isSpecial && labelAlpha < 1f
+                    if (fade) textPaint.alpha = (255 * labelAlpha).toInt()
                     canvas.drawText(label, cx, ty, textPaint)
+                    if (fade) textPaint.alpha = 255
                 }
                 hints[key]?.let {
                     if (key.code == "\u02BB") {
@@ -699,6 +715,8 @@ class KeyboardView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         releaseAnim.cancel()
+        labelAnim.cancel()
+        labelAlpha = 1f
         stopRepeat()
         hidePreview()
         previewView?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }

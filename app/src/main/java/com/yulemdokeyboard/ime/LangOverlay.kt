@@ -226,8 +226,11 @@ class LangOverlay(
     private fun setP(v: Float) {
         p = v
         val off = -(panelH + shadowH) * (1f - v)
-        val a = ease(ph(v, 0.3f, 1f))
-        chips.forEach { (_, tv) -> tv.translationY = off; tv.alpha = a }
+        chips.forEachIndexed { i, (_, tv) ->
+            val from = (0.25f + 0.05f * i).coerceAtMost(0.7f)
+            tv.translationY = off
+            tv.alpha = ease(ph(v, from, (from + 0.35f).coerceAtMost(1f)))
+        }
         invalidate()
     }
 
@@ -294,8 +297,8 @@ class LangOverlay(
         startLoop()
         anim?.cancel()
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 450
-            interpolator = PathInterpolator(0.2f, 0.9f, 0.25f, 1f)   // yumshoq tushadi, oxirida sekinlashadi
+            duration = 520
+            interpolator = PathInterpolator(0.16f, 1f, 0.3f, 1f)   // tepadan yumshoq tushadi, oxirida sekinlashadi
             addUpdateListener { setP(it.animatedValue as Float) }
             start()
         }
@@ -307,8 +310,8 @@ class LangOverlay(
         closing = true
         anim?.cancel()
         anim = ValueAnimator.ofFloat(p, 0f).apply {
-            duration = 320
-            interpolator = AccelerateInterpolator(1.3f)
+            duration = 360
+            interpolator = PathInterpolator(0.4f, 0f, 0.8f, 0.4f)
             addUpdateListener { setP(it.animatedValue as Float) }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(a: Animator) { finish(); thenRun?.invoke() }
