@@ -122,23 +122,36 @@ class IntroActivity : AppCompatActivity() {
             interpolator = android.view.animation.AccelerateDecelerateInterpolator()
         }
         var shown = false
+        // Idempotent: har chaqirilganda haqiqiy holatga qarab strelkani ko'rsatadi yoki yashiradi
         fun update() {
-            val child = scroll.getChildAt(0) ?: return
-            val can = child.height - scroll.height - scroll.scrollY > px(12)
-            if (can == shown) return
-            shown = can
-            arrow.animate().cancel()
+            val can = scroll.canScrollVertically(1)
             if (can) {
-                arrow.visibility = View.VISIBLE
-                arrow.animate().alpha(1f).setDuration(200).start()
-                if (!bounce.isStarted) bounce.start()
-            } else {
+                if (!shown || arrow.visibility != View.VISIBLE) {
+                    shown = true
+                    arrow.animate().cancel()
+                    arrow.alpha = 0f
+                    arrow.visibility = View.VISIBLE
+                    arrow.animate().alpha(1f).setDuration(220).start()
+                }
+                if (!bounce.isRunning) bounce.start()
+            } else if (shown) {
+                shown = false
+                arrow.animate().cancel()
                 arrow.animate().alpha(0f).setDuration(150).withEndAction {
                     if (!shown) { arrow.visibility = View.GONE; bounce.cancel(); arrow.translationY = 0f }
                 }.start()
             }
         }
         hintUpdate = { update() }
+        // Sahifa ochilishi bilan (scroll qilmasdan) ko'rsatkich chiqishi uchun: tez-tez tekshirib turiladi
+        val poll = object : Runnable {
+            override fun run() {
+                if (!scroll.isAttachedToWindow) return
+                update()
+                scroll.postDelayed(this, 150)
+            }
+        }
+        scroll.post(poll)
         scroll.viewTreeObserver.addOnScrollChangedListener { update() }
         scroll.viewTreeObserver.addOnGlobalLayoutListener { update() }
         scroll.getChildAt(0)?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> update() }
@@ -157,7 +170,7 @@ class IntroActivity : AppCompatActivity() {
         // Yangi sahifa har doim tepadan boshlanadi; pastga ko'rsatkich yangi o'lchamga qarab darhol qayta hisoblanadi
         scrollRef?.scrollTo(0, 0)
         content.post { hintUpdate?.invoke() }
-        content.postDelayed({ hintUpdate?.invoke() }, 250)
+        listOf(80L, 200L, 400L, 800L).forEach { content.postDelayed({ hintUpdate?.invoke() }, it) }
     }
 
     // ===== 0-sahifa: til tanlash =====
