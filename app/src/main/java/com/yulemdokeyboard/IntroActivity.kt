@@ -60,6 +60,7 @@ class IntroActivity : AppCompatActivity() {
         root.addView(Ui.themeToggle(this), FrameLayout.LayoutParams(px(40), px(40), Gravity.TOP or Gravity.END).apply {
             topMargin = px(14); marginEnd = px(14)
         })
+        addScrollHint(root, scroll)
         setContentView(root)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -76,6 +77,63 @@ class IntroActivity : AppCompatActivity() {
 
         lang = AppStrings.getLang(this)
         render()
+    }
+
+    /**
+     * Ekran kichik bo'lib tugmalar pastda qolib ketsa, pastga qarab sakrab turuvchi ko'rsatkich chiqadi.
+     * Eng pastga yetganda yoki hammasi sig'ganda yo'qoladi.
+     */
+    private fun addScrollHint(root: FrameLayout, scroll: ScrollView) {
+        val arrow = object : View(this) {
+            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = Ui.ACCENT
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = px(3).toFloat()
+                strokeCap = android.graphics.Paint.Cap.ROUND
+                strokeJoin = android.graphics.Paint.Join.ROUND
+            }
+            override fun onDraw(c: android.graphics.Canvas) {
+                val cx = width / 2f
+                val cy = height / 2f
+                val w = px(8).toFloat()
+                val path = android.graphics.Path().apply {
+                    moveTo(cx - w, cy - w / 2); lineTo(cx, cy + w / 2); lineTo(cx + w, cy - w / 2)
+                }
+                c.drawPath(path, paint)
+            }
+        }.apply {
+            background = Ui.glass(this@IntroActivity, 20, accent = true)
+            elevation = px(4).toFloat()
+            visibility = View.GONE
+            isClickable = true
+            setOnClickListener { scroll.smoothScrollBy(0, scroll.height / 2) }
+        }
+        root.addView(arrow, FrameLayout.LayoutParams(px(40), px(40), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = px(12)
+        })
+
+        val bounce = android.animation.ObjectAnimator.ofFloat(arrow, View.TRANSLATION_Y, 0f, px(8).toFloat()).apply {
+            duration = 650
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+        }
+        fun update() {
+            val child = scroll.getChildAt(0) ?: return
+            val canScrollDown = child.height - scroll.height - scroll.scrollY > px(12)
+            if (canScrollDown && arrow.visibility != View.VISIBLE) {
+                arrow.alpha = 0f; arrow.visibility = View.VISIBLE
+                arrow.animate().alpha(1f).setDuration(200).start()
+                if (!bounce.isStarted) bounce.start()
+            } else if (!canScrollDown && arrow.visibility == View.VISIBLE) {
+                arrow.animate().alpha(0f).setDuration(150).withEndAction {
+                    arrow.visibility = View.GONE; bounce.cancel(); arrow.translationY = 0f
+                }.start()
+            }
+        }
+        scroll.viewTreeObserver.addOnScrollChangedListener { update() }
+        scroll.viewTreeObserver.addOnGlobalLayoutListener { update() }
+        scroll.getChildAt(0)?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> update() }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
