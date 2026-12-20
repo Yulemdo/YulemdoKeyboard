@@ -76,11 +76,11 @@ class YulemdoInputMethodService : InputMethodService() {
     }
 
     private fun rebuildInput() {
-        if (!::root.isInitialized) return
+        if (!::root.isInitialized || !::frame.isInitialized) return
         dismissPopups()
         searchMode = false
         searchQuery.setLength(0)
-        try { setInputView(onCreateInputView()) } catch (_: Exception) { }
+        try { buildContent() } catch (_: Exception) { }
     }
 
     // Gorizontal / vertikal almashganda o'lchamlar va menyular qayta hisoblanadi
@@ -144,7 +144,17 @@ class YulemdoInputMethodService : InputMethodService() {
         } catch (_: Exception) { }
     }
 
+    // Kirish oynasi (frame) BIR MARTA yaratiladi va butun umr shu qoladi. Tun/kun almashganda faqat ichi qayta quriladi
+    // (setInputView qayta chaqirilmaydi) - aks holda klaviatura oynasi bo'sh / ko'rinmas bo'lib qolishi mumkin edi.
     override fun onCreateInputView(): View {
+        frame = FrameLayout(this)
+        buildContent()
+        return frame
+    }
+
+    private fun buildContent() {
+        frame.removeAllViews()
+        noticeView = null
         builtNight = KeyboardView.isNight(this)
         keyboardView = KeyboardView(this)
         keyboardView.onKeyPressed = { key -> handleKey(key) }
@@ -195,10 +205,9 @@ class YulemdoInputMethodService : InputMethodService() {
         applySpaceLabel()
         showPage(Page.LETTERS)
         loadFont()
-        frame = FrameLayout(this)
         frame.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         keyboardView.previewHost = frame
-        return frame
+        frame.requestLayout()
     }
 
     // ===== Klaviatura tepasidagi panel: emoji, klaviatura almashtirish, nusxalanganlar, sozlamalar =====
