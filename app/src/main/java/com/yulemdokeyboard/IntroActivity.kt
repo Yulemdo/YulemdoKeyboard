@@ -344,7 +344,7 @@ class IntroActivity : AppCompatActivity() {
     }
 
     // 1-sahifa (welcome): animatsiya yo'q. 2: svitchni yoqish. 3: ro'yxatdan tanlash.
-    // 4 (maslahatlar): uzoq bosish bilan raqam va o'chirishni bosib turish — ikkalasini almashtirib ko'rsatamiz.
+    // 4 (maslahatlar): ʻ→ʼ uzoq bosish, Shift ikki marta (CAPS) va globus menyusi — navbatma-navbat ko'rsatamiz.
     private fun stepAnimMode(p: Int): StepAnimView.Mode? = when (p) {
         2 -> StepAnimView.Mode.ENABLE
         3 -> StepAnimView.Mode.SWITCH

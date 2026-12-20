@@ -211,7 +211,13 @@ class LangOverlay(
                 gravity = Gravity.CENTER
                 maxLines = 1
                 includeFontPadding = false
-                setPadding((22 * d).toInt(), 0, (22 * d).toInt(), 0)
+                setPadding((10 * d).toInt(), 0, (10 * d).toInt(), 0)
+                // Kenglik qat'iy: uzun nom sig'masa shrift kichrayadi (eski Androidda "..." bilan qisqaradi)
+                if (Build.VERSION.SDK_INT >= 26) {
+                    setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                } else {
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
                 typeface = if (l == current) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 alpha = 0f
                 applyChipStyle(this, l == current, false)
@@ -248,14 +254,21 @@ class LangOverlay(
         tv.setTextColor(if (hover) (if (night) Color.BLACK else Color.WHITE) else fg)
     }
 
-    // ===== Joylashtirish: tugmalar panel ichida, tepadan boshlab qatorlarga bo'linadi =====
+    // ===== Joylashtirish: hamma tugma bir xil o'lchamda, har qatorda 2 tadan (telefon, planshet, katta ekran) =====
+    private val maxContentW = (520 * d).toInt()      // katta ekranda tugmalar cho'zilib ketmasin
+
+    private fun chipWidth(totalW: Int): Int {
+        val content = minOf(totalW - sideMargin * 2, maxContentW)
+        return ((content - hGap) / 2).coerceAtLeast(1)
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
-        val maxChipW = w - sideMargin * 2
+        val cw = chipWidth(w)
         chips.forEach { (_, tv) ->
             tv.measure(
-                MeasureSpec.makeMeasureSpec(maxChipW, MeasureSpec.AT_MOST),
+                MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(chipH, MeasureSpec.EXACTLY)
             )
         }
@@ -264,31 +277,22 @@ class LangOverlay(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
-        val maxRow = w - sideMargin * 2
-        val rows = ArrayList<MutableList<TextView>>()
-        var cur = ArrayList<TextView>()
-        var curW = 0
-        chips.forEach { (_, tv) ->
-            val cw = tv.measuredWidth
-            val need = if (cur.isEmpty()) cw else curW + hGap + cw
-            if (need > maxRow && cur.isNotEmpty()) {
-                rows.add(cur); cur = ArrayList(); curW = cw
-            } else curW = need
-            cur.add(tv)
-        }
-        if (cur.isNotEmpty()) rows.add(cur)
-
-        val totalH = rows.size * chipH + (rows.size - 1).coerceAtLeast(0) * vGap
+        val cw = chipWidth(w)
+        val rowCount = (chips.size + 1) / 2
+        val totalH = rowCount * chipH + (rowCount - 1).coerceAtLeast(0) * vGap
         panelH = min(padTop + totalH + padBottom, (b - t).toFloat())
         var y = padTop.toInt()
-        rows.forEach { row ->
-            val rowW = row.sumOf { it.measuredWidth } + (row.size - 1) * hGap
+        var i = 0
+        while (i < chips.size) {
+            val pair = chips.drop(i).take(2)
+            val rowW = pair.size * cw + (pair.size - 1) * hGap
             var x = (w - rowW) / 2
-            row.forEach { tv ->
-                tv.layout(x, y, x + tv.measuredWidth, y + chipH)
-                x += tv.measuredWidth + hGap
+            pair.forEach { (_, tv) ->
+                tv.layout(x, y, x + cw, y + chipH)
+                x += cw + hGap
             }
             y += chipH + vGap
+            i += 2
         }
         setP(p)
     }

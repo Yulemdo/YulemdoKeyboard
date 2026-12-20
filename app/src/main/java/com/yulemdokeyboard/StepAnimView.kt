@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PathMeasure
 import android.graphics.RectF
 import android.view.View
 import android.view.animation.LinearInterpolator
@@ -15,9 +17,10 @@ import kotlin.math.sin
  * Har bir Intro qadamida "nima qilish kerakligini" kichik tsiklik animatsiya bilan ko'rsatadi:
  *  - ENABLE: sozlamalardagi svitch barmoq bosganda silliq yoqiladi
  *  - SWITCH: klaviatura tanlagichi pastdan chiqadi, barmoq "Yulemdo" qatorini tanlaydi
- *  - LONGPRESS: harfni uzoq bosganda ustida raqam chiqadi
- *  - DELETE: o'chirish tugmasi bosib turilganda matn ketma-ket o'chadi
- *  - TIPS: LONGPRESS va DELETE navbatma-navbat
+ *  - TUTUQ: ʻ tugmasini bosib turganda ʼ (tutuq belgisi) chiqadi
+ *  - CAPS: Shift tez ikki marta bosilsa CAPS LOCK yoqiladi
+ *  - GLOBE: globusni bosib turganda til menyusi (2 tadan tugma, chegarada yuguruvchi nur) ochiladi
+ *  - TIPS: TUTUQ, CAPS va GLOBE navbatma-navbat
  *
  * Barcha chizish funksiyalari vaqtni parametr sifatida oladi (umumiy holatni o'zgartirmaydi),
  * shuning uchun TIPS rejimida ham animatsiya sakramaydi.
@@ -27,7 +30,7 @@ class StepAnimView @JvmOverloads constructor(
     val mode: Mode
 ) : View(context, null) {
 
-    enum class Mode { ENABLE, SWITCH, LONGPRESS, DELETE, TIPS }
+    enum class Mode { ENABLE, SWITCH, TUTUQ, CAPS, GLOBE, TIPS }
 
     private val dp = resources.displayMetrics.density
     private val sp = resources.displayMetrics.scaledDensity
@@ -52,7 +55,7 @@ class StepAnimView @JvmOverloads constructor(
     private val otherKb: String = AppStrings.otherKeyboard(AppStrings.getLang(context))
 
     private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = if (mode == Mode.TIPS) 5200 else 2800
+        duration = if (mode == Mode.TIPS) 9600 else if (mode == Mode.GLOBE) 4200 else 2800
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
         addUpdateListener { t = it.animatedValue as Float; invalidate() }
@@ -91,9 +94,14 @@ class StepAnimView @JvmOverloads constructor(
         when (mode) {
             Mode.ENABLE -> drawEnable(canvas, t)
             Mode.SWITCH -> drawSwitch(canvas, t)
-            Mode.LONGPRESS -> drawLongPress(canvas, t)
-            Mode.DELETE -> drawDelete(canvas, t)
-            Mode.TIPS -> if (t < 0.5f) drawLongPress(canvas, t * 2f) else drawDelete(canvas, (t - 0.5f) * 2f)
+            Mode.TUTUQ -> drawTutuq(canvas, t)
+            Mode.CAPS -> drawCaps(canvas, t)
+            Mode.GLOBE -> drawGlobe(canvas, t)
+            Mode.TIPS -> when {
+                t < 1f / 3f -> drawTutuq(canvas, t * 3f)
+                t < 2f / 3f -> drawCaps(canvas, (t - 1f / 3f) * 3f)
+                else -> drawGlobe(canvas, (t - 2f / 3f) * 3f)
+            }
         }
     }
 
@@ -210,70 +218,229 @@ class StepAnimView @JvmOverloads constructor(
         drawFinger(c, fx, fy, minOf(fadeIn, fadeOut), tt in 0.46f..0.64f, ph(tt, 0.46f, 0.64f))
     }
 
-    // ===== 3) Harfni uzoq bosib raqam chiqarish =====
-    private fun drawLongPress(c: Canvas, tt: Float) {
+    // ===== 3) ʻ tugmasini bosib turib ʼ chiqarish =====
+    private fun drawTutuq(c: Canvas, tt: Float) {
         val keySize = 56f * dp
         val kx = width / 2f - keySize / 2f
-        val ky = height / 2f - keySize / 2f + 8f * dp
-        val down = ph(tt, 0.22f, 0.27f) - ph(tt, 0.72f, 0.77f)   // bosilgan holat (0..1)
+        val ky = height / 2f - keySize / 2f + 22f * dp
+        val down = ph(tt, 0.22f, 0.27f) - ph(tt, 0.74f, 0.79f)
 
         glass.color = mix(glassOff, glassOn, down)
         rr(c, kx, ky, kx + keySize, ky + keySize, 12f * dp, glass)
         rr(c, kx, ky, kx + keySize, ky + keySize, 12f * dp, border)
 
         text.textAlign = Paint.Align.CENTER
-        text.textSize = 22f * sp
+        text.textSize = 24f * sp
         text.color = Ui.TEXT_PRIMARY
-        c.drawText("q", kx + keySize / 2f, ky + keySize / 2f + 8f * dp, text)
+        c.drawText("\u02BB", kx + keySize / 2f, ky + keySize / 2f + 8f * dp, text)
 
-        // Raqam belgisi: uzoq bosilganda kattalashib yorqinlashadi, qo'yib yuborilganda so'nadi
-        val grow = ease(ph(tt, 0.30f, 0.50f)) * (1f - ease(ph(tt, 0.74f, 0.82f)))
-        text.textSize = (10f + 8f * grow) * sp
-        text.color = Ui.withAlpha(Ui.ACCENT, (grow * 255).toInt())
-        c.drawText("1", kx + keySize / 2f, ky - 10f * dp - 4f * dp * grow, text)
+        // Uzoq bosilganda tepada [ʻ | ʼ] oynasi chiqadi, ʼ urg'u rangida
+        val grow = ease(ph(tt, 0.34f, 0.46f)) * (1f - ease(ph(tt, 0.76f, 0.84f)))
+        if (grow > 0.01f) {
+            val cell = 44f * dp
+            val ph2 = 52f * dp
+            val px = width / 2f - cell
+            val py = ky - ph2 - 8f * dp - 6f * dp * (1f - grow)
+            glass.color = Ui.withAlpha(Ui.BG, (230 * grow).toInt())
+            rr(c, px, py, px + cell * 2, py + ph2, 14f * dp, glass)
+            border.alpha = (255 * grow).toInt()
+            rr(c, px, py, px + cell * 2, py + ph2, 14f * dp, border)
+            border.alpha = 255
+            fill.color = Ui.withAlpha(Ui.ACCENT, (255 * grow).toInt())
+            rr(c, px + cell + 3f * dp, py + 3f * dp, px + cell * 2 - 3f * dp, py + ph2 - 3f * dp, 11f * dp, fill)
+            text.textSize = 24f * sp
+            text.color = Ui.withAlpha(Ui.TEXT_PRIMARY, (255 * grow).toInt())
+            c.drawText("\u02BB", px + cell / 2f, py + ph2 / 2f + 8f * dp, text)
+            text.color = Ui.withAlpha(Ui.BG, (255 * grow).toInt())
+            c.drawText("\u02BC", px + cell * 1.5f, py + ph2 / 2f + 8f * dp, text)
+        }
 
         val approach = ease(ph(tt, 0.05f, 0.22f))
-        val fadeOut = 1f - ph(tt, 0.76f, 0.88f)
+        val fadeOut = 1f - ph(tt, 0.78f, 0.90f)
         drawFinger(
             c, width / 2f + lerp(40f * dp, 0f, approach), ky + keySize / 2f + lerp(36f * dp, 0f, approach),
-            minOf(ph(tt, 0.05f, 0.14f), fadeOut), tt in 0.22f..0.72f, ph(tt, 0.22f, 0.45f)
+            minOf(ph(tt, 0.05f, 0.14f), fadeOut), tt in 0.22f..0.78f, ph(tt, 0.22f, 0.45f)
         )
     }
 
-    // ===== 4) O'chirish tugmasini bosib turish =====
-    private fun drawDelete(c: Canvas, tt: Float) {
-        val sample = "salom dunyo"
-        text.textAlign = Paint.Align.LEFT
-        text.textSize = 16f * sp
-        text.color = Ui.TEXT_PRIMARY
-        val held = ph(tt, 0.22f, 0.76f)
-        val shown = (sample.length * (1f - held)).toInt().coerceIn(0, sample.length)
-        // Matn tugagach (0.9 dan keyin) yana paydo bo'ladi - yumshoq
-        val back = ease(ph(tt, 0.90f, 1f))
-        val shownText = if (back > 0f) sample else sample.substring(0, shown)
-        val tx = 20f * dp
-        val ty = height / 2f - 20f * dp
-        text.alpha = if (back > 0f) (255 * back).toInt() else 255
-        val blink = if ((tt * 8f).toInt() % 2 == 0) "|" else ""
-        c.drawText(shownText + blink, tx, ty, text)
-        text.alpha = 255
+    // ===== 4) Shift tez ikki marta bosilsa CAPS LOCK =====
+    private fun drawCaps(c: Canvas, tt: Float) {
+        val kw = 72f * dp
+        val kh = 52f * dp
+        val kx = width / 2f - kw / 2f
+        val ky = height / 2f - kh / 2f + 6f * dp
 
-        val bw = 60f * dp; val bh = 40f * dp
-        val bx = width - 20f * dp - bw; val by = height - 20f * dp - bh
-        val down = ph(tt, 0.18f, 0.24f) - ph(tt, 0.78f, 0.84f)
-        glass.color = mix(glassOff, glassOn, down)
-        rr(c, bx, by, bx + bw, by + bh, 10f * dp, glass)
-        rr(c, bx, by, bx + bw, by + bh, 10f * dp, border)
+        // Ikki marta bosiladi: 0.20..0.27 va 0.32..0.39; keyin CAPS yoqiladi, oxirida o'chadi
+        val tap1 = ph(tt, 0.20f, 0.24f) - ph(tt, 0.25f, 0.29f)
+        val tap2 = ph(tt, 0.32f, 0.36f) - ph(tt, 0.37f, 0.41f)
+        val on = ease(ph(tt, 0.40f, 0.48f)) - ease(ph(tt, 0.90f, 0.98f))
+        val down = maxOf(tap1, tap2).coerceIn(0f, 1f)
+
+        glass.color = mix(mix(glassOff, glassOn, down), Ui.ACCENT, on)
+        rr(c, kx, ky, kx + kw, ky + kh, 12f * dp, glass)
+        rr(c, kx, ky, kx + kw, ky + kh, 12f * dp, border)
+
+        // Shift strelkasi
+        val cx = kx + kw / 2f
+        val cy = ky + kh / 2f
+        val arrow = Path().apply {
+            moveTo(cx, cy - 11f * dp)
+            lineTo(cx - 11f * dp, cy)
+            lineTo(cx - 5f * dp, cy)
+            lineTo(cx - 5f * dp, cy + 10f * dp)
+            lineTo(cx + 5f * dp, cy + 10f * dp)
+            lineTo(cx + 5f * dp, cy)
+            lineTo(cx + 11f * dp, cy)
+            close()
+        }
+        val iconCol = mix(Ui.TEXT_PRIMARY, Ui.BG, on)
+        ring.color = iconCol
+        ring.strokeWidth = 2f * dp
+        c.drawPath(arrow, ring)
+        if (on > 0.5f) {
+            fill.color = Ui.withAlpha(iconCol, 255)
+            c.drawPath(arrow, fill)
+        }
+
+        // "CAPS LOCK" yozuvi
         text.textAlign = Paint.Align.CENTER
-        text.textSize = 15f * sp
-        text.color = Ui.TEXT_PRIMARY
-        c.drawText("⌫", bx + bw / 2f, by + bh / 2f + 5f * dp, text)
+        text.textSize = 12f * sp
+        text.color = Ui.withAlpha(Ui.ACCENT, (255 * on.coerceIn(0f, 1f)).toInt())
+        c.drawText("CAPS LOCK", width / 2f, ky + kh + 24f * dp, text)
 
-        val approach = ease(ph(tt, 0.04f, 0.18f))
-        val fadeOut = 1f - ph(tt, 0.80f, 0.90f)
+        val approach = ease(ph(tt, 0.04f, 0.20f))
+        val fadeOut = 1f - ph(tt, 0.60f, 0.72f)
+        val pressing = tt in 0.20f..0.29f || tt in 0.32f..0.41f
+        val pressT = if (tt < 0.30f) ph(tt, 0.20f, 0.29f) else ph(tt, 0.32f, 0.41f)
         drawFinger(
-            c, bx + bw / 2f + lerp(36f * dp, 0f, approach), by + bh / 2f + lerp(30f * dp, 0f, approach),
-            minOf(ph(tt, 0.04f, 0.12f), fadeOut), tt in 0.18f..0.80f, ph(tt, 0.18f, 0.40f)
+            c, cx + lerp(40f * dp, 0f, approach), cy + lerp(36f * dp, 0f, approach),
+            minOf(ph(tt, 0.04f, 0.12f), fadeOut), pressing, pressT
         )
+    }
+
+    // ===== 5) Globusni bosib turish -> til menyusi (2 tadan tugma, chegarada yuguruvchi nur) =====
+    private fun drawGlobe(c: Canvas, tt: Float) {
+        // Globus tugmasi (pastda, chapda)
+        val gs = 44f * dp
+        val gx = 22f * dp
+        val gy = height - gs - 14f * dp
+        val gDown = ph(tt, 0.12f, 0.17f) - ph(tt, 0.32f, 0.37f)
+        glass.color = mix(glassOff, glassOn, gDown)
+        rr(c, gx, gy, gx + gs, gy + gs, 11f * dp, glass)
+        rr(c, gx, gy, gx + gs, gy + gs, 11f * dp, border)
+        ring.color = Ui.TEXT_PRIMARY
+        ring.strokeWidth = 1.6f * dp
+        val gcx = gx + gs / 2f
+        val gcy = gy + gs / 2f
+        c.drawCircle(gcx, gcy, 9f * dp, ring)
+        c.drawLine(gcx - 9f * dp, gcy, gcx + 9f * dp, gcy, ring)
+        c.drawOval(RectF(gcx - 4f * dp, gcy - 9f * dp, gcx + 4f * dp, gcy + 9f * dp), ring)
+        ring.strokeWidth = 2f * dp
+
+        // Panel tepadan tushadi, oxirida yig'iladi
+        val appear = ease(ph(tt, 0.24f, 0.40f)) * (1f - ease(ph(tt, 0.90f, 1f)))
+        val panelH = 100f * dp
+        val sideM = 24f * dp
+        val off = -(panelH + 6f * dp) * (1f - appear)
+        val pl = sideM
+        val pr = width - sideM
+        if (appear > 0.01f) {
+            val panel = RectF(pl, off, pr, off + panelH)
+            fill.color = Ui.BG
+            val radii = floatArrayOf(0f, 0f, 0f, 0f, 20f * dp, 20f * dp, 20f * dp, 20f * dp)
+            val pp = Path().apply { addRoundRect(panel, radii, Path.Direction.CW) }
+            c.drawPath(pp, fill)
+            c.drawPath(pp, border)
+
+            // 2x2 bir xil tugmalar
+            val padIn = 12f * dp
+            val gap = 8f * dp
+            val chipW = (pr - pl - padIn * 2 - gap) / 2f
+            val chipH = 34f * dp
+            val names = listOf("\u00D6zbek\u00E7a  V3", "English", "\u0420\u0443\u0441\u0441\u043A\u0438\u0439", "Qaraqalpaqsha")
+            val sel = ease(ph(tt, 0.74f, 0.80f)) * (1f - ease(ph(tt, 0.88f, 0.92f)))
+            text.textAlign = Paint.Align.CENTER
+            text.textSize = 11f * sp
+            for (i in 0 until 4) {
+                val col = i % 2
+                val row = i / 2
+                val x0 = pl + padIn + col * (chipW + gap)
+                val y0 = off + padIn + row * (chipH + gap)
+                val hi = i == 1
+                glass.color = if (hi) mix(glassOff, Ui.ACCENT, sel) else glassOff
+                rr(c, x0, y0, x0 + chipW, y0 + chipH, chipH / 2f, glass)
+                border.strokeWidth = (if (i == 0) 2f else 1f) * dp
+                rr(c, x0, y0, x0 + chipW, y0 + chipH, chipH / 2f, border)
+                border.strokeWidth = 1f * dp
+                text.color = if (hi) mix(Ui.TEXT_PRIMARY, Ui.BG, sel) else Ui.TEXT_PRIMARY
+                c.drawText(names[i], x0 + chipW / 2f, y0 + chipH / 2f + 4f * dp, text)
+            }
+
+            // Chegarada yuguruvchi qizil-sariq nur (bir marta, sekin)
+            val bt = ease(ph(tt, 0.30f, 0.78f))
+            if (bt > 0f && bt < 1f) drawBorderSweep(c, pl, pr, off, off + panelH, bt)
+        }
+
+        // Barmoq 1: globusni bosib turadi
+        val a1 = ease(ph(tt, 0.02f, 0.12f))
+        val f1 = minOf(ph(tt, 0.02f, 0.10f), 1f - ph(tt, 0.34f, 0.40f))
+        drawFinger(c, gcx + lerp(40f * dp, 0f, a1), gcy + lerp(34f * dp, 0f, a1), f1, tt in 0.12f..0.36f, ph(tt, 0.12f, 0.30f))
+
+        // Barmoq 2: tilni tanlaydi
+        val chipW = (pr - pl - 12f * dp * 2 - 8f * dp) / 2f
+        val tx = pl + 12f * dp + (chipW + 8f * dp) + chipW / 2f
+        val ty = 12f * dp + 17f * dp
+        val a2 = ease(ph(tt, 0.60f, 0.74f))
+        val f2 = minOf(ph(tt, 0.60f, 0.68f), 1f - ph(tt, 0.84f, 0.92f))
+        drawFinger(c, lerp(tx + 50f * dp, tx, a2), lerp(ty + 50f * dp, ty, a2), f2, tt in 0.74f..0.86f, ph(tt, 0.74f, 0.86f))
+    }
+
+    private val sweepPath = Path()
+    private val sweepSeg = Path()
+    private val sweepPm = PathMeasure()
+    private val sweepRect = RectF()
+    private val sweepPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.BUTT
+    }
+
+    /** Panel chegarasi bo'ylab (chap -> pastki -> o'ng) o'tuvchi nur: dum qizil, bosh sariq. */
+    private fun drawBorderSweep(c: Canvas, l: Float, r: Float, top: Float, bottom: Float, bt: Float) {
+        val inset = 1.5f * dp
+        val rad = 20f * dp - inset
+        sweepPath.reset()
+        sweepPath.moveTo(l + inset, top)
+        sweepPath.lineTo(l + inset, bottom - inset - rad)
+        sweepRect.set(l + inset, bottom - inset - 2 * rad, l + inset + 2 * rad, bottom - inset)
+        sweepPath.arcTo(sweepRect, 180f, -90f)
+        sweepPath.lineTo(r - inset - rad, bottom - inset)
+        sweepRect.set(r - inset - 2 * rad, bottom - inset - 2 * rad, r - inset, bottom - inset)
+        sweepPath.arcTo(sweepRect, 90f, -90f)
+        sweepPath.lineTo(r - inset, top)
+        sweepPm.setPath(sweepPath, false)
+        val len = sweepPm.length
+        if (len <= 0f) return
+        val segLen = len * 0.62f
+        val head = bt * (len + segLen)
+        val tail = head - segLen
+        val s0 = tail.coerceAtLeast(0f)
+        val s1 = head.coerceAtMost(len)
+        if (s1 <= s0) return
+        val n = 28
+        val step = (s1 - s0) / n
+        val red = Color.parseColor("#FF3B30")
+        val yellow = Color.parseColor("#FFC93C")
+        for (i in 0 until n) {
+            val a = s0 + step * i
+            val b = a + step * 1.15f
+            val u = (((a + b) / 2f) - tail) / segLen
+            val alpha = Math.pow(u.coerceIn(0f, 1f).toDouble(), 1.4).toFloat()
+            val col = mix(red, yellow, u)
+            sweepSeg.rewind()
+            sweepPm.getSegment(a, b.coerceAtMost(len), sweepSeg, true)
+            sweepPaint.strokeWidth = 2.4f * dp
+            sweepPaint.color = Ui.withAlpha(col, (alpha * 255).toInt())
+            c.drawPath(sweepSeg, sweepPaint)
+        }
     }
 }

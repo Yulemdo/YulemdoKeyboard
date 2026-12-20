@@ -96,7 +96,7 @@ object AppStrings {
         tipsTitle = "Foydali maslahatlar",
         tipsBody = "• Ö, ğ, ş, ç harflari va tutuq belgisi (ʼ) klaviaturaning özida bor — alohida izlab yurişning hojati yöq.\n" +
             "• «sh», «ch», «oʻ» va «gʻ» ni yozsangiz, klaviatura ularni avtomatik ş, ç, ö va ğ ga aylantiradi.\n" +
-            "• Raqamlar yuqori qatordagi harflarni bosib turganda çiqadi.\n" +
+            "• Globus tugmasini bosib tursangiz, tillar menyusi oçiladi: har qatorda ikkitadan til.\n" +
             "• Shift ni tez ikki marta bossangiz, CAPS LOCK yoqiladi.\n" +
             "• Yuqoridagi panelda: emoji, şrift, nusxalanganlar va sozlamalar bor.\n" +
             "• Globus tugmasi tillarni almaştiradi: özbek, qoraqalpoq, ingliz, rus. Öz tilingizni «Klaviatura muharriri»da yaratişingiz mumkin.\n" +
@@ -119,7 +119,7 @@ object AppStrings {
         step2Title = "Шаг 2. Выберите клавиатуру",
         step2Body = "Откройте любое поле ввода, нажмите «Сменить клавиатуру» и выберите «Yulemdo Клавиатура».",
         tipsTitle = "Полезные советы",
-        tipsBody = "• Долгое нажатие на «е» вводит «ё», а на «ь» — «ъ». Цифры вводятся долгим нажатием на буквы верхнего ряда.\n" +
+        tipsBody = "• Долгое нажатие на «е» вводит «ё», а на «ь» — «ъ». Долгое нажатие на глобус открывает меню языков.\n" +
             "• Удерживайте клавишу удаления — текст стирается непрерывно.\n" +
             "• Два быстрых нажатия на Shift включают CAPS LOCK.\n" +
             "• На верхней панели: эмодзи, стили текста, буфер обмена и настройки.\n" +
@@ -144,7 +144,7 @@ object AppStrings {
         step2Body = "Open any text field, tap “Switch keyboard” and select “Yulemdo Keyboard”.",
         tipsTitle = "Handy tips",
         tipsBody = "• A clean, standard QWERTY layout — just type as usual.\n" +
-            "• Long-press a letter in the top row to type its number.\n" +
+            "• Long-press the globe key to open the language menu, two languages per row.\n" +
             "• Double-tap Shift to turn on CAPS LOCK.\n" +
             "• The top bar has emoji, text styles, your clipboard and settings.\n" +
             "• The globe key switches languages: English, Uzbek, Karakalpak, Russian. You can also create your own language in the keyboard editor.\n" +
@@ -168,7 +168,7 @@ object AppStrings {
         step2Body = "Jazíw maydanín ashíń, «Klaviaturaní almastíríw» túymesin basíń hám «Yulemdo Klaviatura»ní saylań.",
         tipsTitle = "Paydalí keńesler",
         tipsBody = "• Qaraqalpaq álipbesine tán á, ǵ, í, ń, ó, ú háripleri klaviaturada tayar turadí.\n" +
-            "• Háripti uzaq bassańíz, ústindegi san jazíladí.\n" +
+            "• Globus túymesin uzaq bassańíz, tiller menyuwi ashíladí: hár qatarda eki til.\n" +
             "• Shift túymesin tez eki ret bassańíz, CAPS LOCK qosíladí.\n" +
             "• Joqarídaǵí panelde: emoji, shrift, kóshirilgenler hám sazlawlar bar.\n" +
             "• Globus túymesi tildi almastíradí: qaraqalpaq, ózbek, ingliz, rus. Óz tilińizdi «Klaviatura redaktorí»nda jaratíwíńíz múmkin.\n" +
@@ -194,7 +194,8 @@ object AppStrings {
             tipsTitle = toV2(p.tipsTitle),
             tipsBody = "\u2022 O\u02BB, g\u02BB harflari va tutuq belgisi (\u02BC) klaviaturaning o\u02BBzida bor \u2014 alohida izlab yurishning hojati yo\u02BBq.\n" +
                 "\u2022 \u00ABsh\u00BB va \u00ABch\u00BB ni ikki harf qilib odatdagidek yozasiz.\n" +
-                "\u2022 Raqamlar yuqori qatordagi harflarni bosib turganda chiqadi.\n" +
+                "\u2022 \u02BB tugmasini bir marta bossangiz \u02BB, bosib tursangiz \u02BC (tutuq belgisi) yoziladi.\n" +
+                "\u2022 Globus tugmasini bosib tursangiz, tillar menyusi ochiladi: har qatorda ikkitadan til.\n" +
                 "\u2022 Shift ni tez ikki marta bossangiz, CAPS LOCK yoqiladi.\n" +
                 "\u2022 Yuqoridagi panelda: emoji, shrift, nusxalanganlar va sozlamalar bor.\n" +
                 "\u2022 Globus tugmasi tillarni almashtiradi: o\u02BBzbek, qoraqalpoq, ingliz, rus. O\u02BBz tilingizni \u00ABKlaviatura muharriri\u00BBda yaratishingiz mumkin.\n" +
