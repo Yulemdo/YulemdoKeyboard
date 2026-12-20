@@ -63,7 +63,21 @@ class YulemdoInputMethodService : InputMethodService() {
         } catch (_: Exception) { }
     }
 
+    private fun dismissPopups() {
+        try { langMenu?.dismiss() } catch (_: Exception) { }
+        try { fontMenu?.dismiss() } catch (_: Exception) { }
+        langMenu = null
+        fontMenu = null
+        if (::keyboardView.isInitialized) { keyboardView.langMenuMove = null; keyboardView.langMenuRelease = null }
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        dismissPopups()
+        super.onFinishInputView(finishingInput)
+    }
+
     override fun onDestroy() {
+        dismissPopups()
         try { clipManager?.removePrimaryClipChangedListener(clipListener) } catch (_: Exception) { }
         super.onDestroy()
     }
@@ -86,7 +100,7 @@ class YulemdoInputMethodService : InputMethodService() {
 
         emojiPanel = EmojiPanel(
             this,
-            onEmoji = { currentInputConnection?.commitText(it, 1) },
+            onEmoji = { currentInputConnection?.commitText(it, 1); resetTyping() },
             onBackspace = { deleteBackward() },
             onBack = { hideEmoji() },
             onSearch = { enterEmojiSearch() },
@@ -111,7 +125,7 @@ class YulemdoInputMethodService : InputMethodService() {
         clipPanel = ClipboardPanel(
             this,
             baseHeight = panelHeightPx,
-            onPaste = { text -> currentInputConnection?.commitText(text, 1); hideEmoji() },
+            onPaste = { text -> currentInputConnection?.commitText(text, 1); resetTyping(); hideEmoji() },
             onBack = { hideEmoji() }
         )
         body.addView(
@@ -134,6 +148,18 @@ class YulemdoInputMethodService : InputMethodService() {
     }
 
     // ===== Klaviatura tepasidagi panel: emoji, klaviatura almashtirish, nusxalanganlar, sozlamalar =====
+    /** Panel ikonkalariga bosilganda yumshoq kichrayish (bosilganini sezdiradi). */
+    private fun pressFeedback(v: View) {
+        v.setOnTouchListener { view, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.82f).scaleY(0.82f).alpha(0.7f).setDuration(70).start()
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                    view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(140).start()
+            }
+            false
+        }
+    }
+
     private fun buildToolbar(): View {
         val night = KeyboardView.isNight(this)
         val iconColor = if (night) Color.parseColor("#FFFFFF") else Color.parseColor("#000000")
@@ -150,6 +176,7 @@ class YulemdoInputMethodService : InputMethodService() {
                     onClick()
                 }
             }
+            pressFeedback(v)
             bar.addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         }
         btn(IconView.Type.SMILE) { if (emojiPanel.visibility == View.VISIBLE) hideEmoji() else showEmoji() }
@@ -166,6 +193,7 @@ class YulemdoInputMethodService : InputMethodService() {
                 true
             }
         }
+        pressFeedback(fontIcon)
         bar.addView(fontIcon, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         refreshFontIcon()
         btn(IconView.Type.CLIPBOARD) { if (clipPanel.visibility == View.VISIBLE) hideEmoji() else showClipboard() }
@@ -287,7 +315,19 @@ class YulemdoInputMethodService : InputMethodService() {
                 animationStyle = 0
                 showAtLocation(root, Gravity.NO_GRAVITY, x, y)
             }
+            popIn(box)
         } catch (_: Exception) { fontMenu = null }
+    }
+
+    /** Menyular yumshoq chiqishi uchun: kichik masshtab + shaffoflikdan. */
+    private fun popIn(v: View, pivotYBottom: Boolean = true) {
+        v.post {
+            v.pivotX = v.width / 2f
+            v.pivotY = if (pivotYBottom) v.height.toFloat() else 0f
+            v.alpha = 0f; v.scaleX = 0.9f; v.scaleY = 0.9f
+            v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(120)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
     }
 
     private fun openApp(cls: Class<*>) {
@@ -297,6 +337,7 @@ class YulemdoInputMethodService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        resetTyping()
         hideEmoji()
         loadLang()
         applySpaceLabel()
@@ -473,6 +514,7 @@ class YulemdoInputMethodService : InputMethodService() {
                 animationStyle = 0
                 showAtLocation(root, Gravity.NO_GRAVITY, x, y)
             }
+            popIn(box)
         } catch (_: Exception) { langMenu = null }
     }
 
@@ -605,18 +647,25 @@ class YulemdoInputMethodService : InputMethodService() {
         Digraph('g', '\u02BB', 'ğ'), Digraph('g', '\'', 'ğ'), Digraph('G', '\u02BB', 'Ğ'), Digraph('G', '\'', 'Ğ')
     )
     private var lastChar: Char = ' '
+    private var lastOut: String = ""   // oxirgi yozilgan belgi (shriftlangan ko'rinishda)
+
+    /** Oxirgi harf holatini tozalaydi: boshqa maydon, emoji yoki paste'dan keyin "sh" kabi juftlik noto'g'ri ishlamasin. */
+    private fun resetTyping() { lastChar = ' '; lastLen = 1; lastOut = "" }
 
     private fun commitWithDigraphCheck(ic: android.view.inputmethod.InputConnection, text: String) {
         if (lang == Languages.UZ && text.length == 1) {
             val nextChar = text[0]
             val match = digraphs.find { it.first == lastChar && it.second == nextChar }
-            if (match != null) {
+            // Kursor haqiqatan ham oldingi harfdan keyin turganini tekshiramiz (aks holda boshqa matn o'chib ketardi)
+            val before = if (match != null) ic.getTextBeforeCursor(lastOut.length.coerceAtLeast(1), 0)?.toString() else null
+            if (match != null && before == lastOut) {
                 // Oldingi harf shriftlangan bo'lsa, u bir necha belgidan iborat bo'lishi mumkin
                 ic.deleteSurroundingText(lastLen, 0)
                 val out = FontStyles.apply(fontStyle, match.result.toString())
                 ic.commitText(out, 1)
                 lastChar = match.result
                 lastLen = out.length
+                lastOut = out
                 return
             }
         }
@@ -624,17 +673,18 @@ class YulemdoInputMethodService : InputMethodService() {
         ic.commitText(out, 1)
         lastChar = if (text.length == 1) text[0] else ' '
         lastLen = out.length
+        lastOut = out
     }
 
     private fun handleKey(key: KeyData) {
         if (searchMode && handleSearchKey(key)) return
         val ic = currentInputConnection ?: return
         when (key.code) {
-            SpecialCodes.BACKSPACE -> { deleteBackward(); lastChar = ' ' }
+            SpecialCodes.BACKSPACE -> { deleteBackward(); resetTyping() }
             SpecialCodes.ENTER -> {
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
-                lastChar = ' '
+                resetTyping()
             }
             SpecialCodes.SHIFT -> {
                 // 1 marta bosish: keyingi harf katta. Tez ikki marta bosish: CAPS LOCK. Caps paytida bosilsa o'chadi.
@@ -653,7 +703,7 @@ class YulemdoInputMethodService : InputMethodService() {
             SpecialCodes.LANG_SWITCH -> cycleLanguage()
             SpecialCodes.LANG_PICKER -> showLangMenu()
             SpecialCodes.EMOJI, "\uD83D\uDE42" -> showEmoji()
-            SpecialCodes.SPACE -> { ic.commitText(" ", 1); lastChar = ' ' }
+            SpecialCodes.SPACE -> { ic.commitText(" ", 1); resetTyping() }
             else -> {
                 val text = if (shiftOn) key.code.uppercase() else key.code
                 commitWithDigraphCheck(ic, text)

@@ -127,6 +127,25 @@ class KeyboardView @JvmOverloads constructor(
     private var pressedKey: KeyData? = null
     private var downTime = 0L
 
+    // Tugma qo'yib yuborilganda bosilgan rang birdan emas, yumshoq so'nadi
+    private var releasedKey: KeyData? = null
+    private var releaseProgress = 1f
+    private val releaseAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 160
+        addUpdateListener { releaseProgress = it.animatedValue as Float; invalidate() }
+        addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(a: android.animation.Animator) { releasedKey = null }
+        })
+    }
+
+    private fun startRelease(old: KeyData?) {
+        if (old == null) return
+        releasedKey = old
+        releaseProgress = 0f
+        releaseAnim.cancel()
+        releaseAnim.start()
+    }
+
     /** Telefon temasi: yorug' rejimda oq, qorong'i rejimda qora oddiy klaviatura. */
     private fun refreshTheme() {
         val night = isNight(context)
@@ -257,11 +276,13 @@ class KeyboardView @JvmOverloads constructor(
 
         // Sodda, tekis (gradientsiz) tugma
         fillPaint.shader = null
+        val baseFill = if (key.isSpecial) specialFillColor else keyFillColor
         fillPaint.color = when {
             isShiftActive -> accentColor
             isPressed -> pressedFillColor
-            key.isSpecial -> specialFillColor
-            else -> keyFillColor
+            key == releasedKey -> android.animation.ArgbEvaluator()
+                .evaluate(releaseProgress, pressedFillColor, baseFill) as Int
+            else -> baseFill
         }
         canvas.drawRoundRect(rect, corner, corner, fillPaint)
         if (!isShiftActive) {
@@ -571,6 +592,13 @@ class KeyboardView @JvmOverloads constructor(
                 animationStyle = 0
                 showAtLocation(this@KeyboardView, Gravity.NO_GRAVITY, x, y)
             }
+            box.pivotX = w / 2f
+            box.pivotY = h.toFloat()
+            box.alpha = 0f
+            box.scaleX = 0.85f
+            box.scaleY = 0.85f
+            box.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(110)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         } catch (e: Exception) {
             // pop-up chiqmasa ham raqam yoziladi
         }
@@ -645,6 +673,7 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        releaseAnim.cancel()
         stopRepeat()
         hidePreview()
         super.onDetachedFromWindow()
@@ -674,6 +703,7 @@ class KeyboardView @JvmOverloads constructor(
                 if (key != pressedKey) {
                     stopRepeat()
                     longPressConsumed = false
+                    startRelease(pressedKey)
                     pressedKey = key
                     downTime = event.eventTime
                     showPreview(key)
@@ -686,6 +716,7 @@ class KeyboardView @JvmOverloads constructor(
                     langMenuActive = false
                     longPressConsumed = false
                     stopRepeat()
+                    startRelease(pressedKey)
                     pressedKey = null
                     hidePreview()
                     invalidate()
@@ -698,6 +729,7 @@ class KeyboardView @JvmOverloads constructor(
                 val consumed = longPressConsumed
                 longPressConsumed = false
                 stopRepeat()
+                startRelease(pressedKey)
                 pressedKey = null
                 hidePreview()
                 invalidate()
@@ -712,6 +744,7 @@ class KeyboardView @JvmOverloads constructor(
                 longPressConsumed = false
                 stopRepeat()
                 hidePreview()
+                startRelease(pressedKey)
                 pressedKey = null
                 invalidate()
                 return true

@@ -28,6 +28,10 @@ import com.yulemdokeyboard.model.LayoutStorage
  */
 class IntroActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_RELANG = "relang"
+    }
+
     private var page = 0
     private var lang: String? = null
     private lateinit var content: LinearLayout
@@ -60,7 +64,13 @@ class IntroActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (page > 0) { page--; render() } else { isEnabled = false; finish() }
+                if (page > 0) { page--; render() }
+                else if (intent.getBooleanExtra(EXTRA_RELANG, false)) {
+                    // Tilni o'zgartirishdan "orqaga" qaytilsa, tanishtiruv bajarilgan deb qaytariladi (ilova yopilib ketmasin)
+                    AppStrings.setIntroDone(this@IntroActivity)
+                    startActivity(Intent(this@IntroActivity, MainActivity::class.java))
+                    finish()
+                } else { isEnabled = false; finish() }
             }
         })
 

@@ -56,6 +56,14 @@ object AppStrings {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_INTRO, false).apply()
     }
 
+    /** Klaviatura tanlagichidagi boshqa klaviatura nomi (brendsiz). */
+    fun otherKeyboard(lang: String?): String = when (lang) {
+        RU -> "Другая клавиатура"
+        EN -> "Other keyboard"
+        KAA -> "Basqa klaviatura"
+        else -> "Boşqa klaviatura"
+    }
+
     fun pack(lang: String?): Pack = when (lang) {
         RU -> ru
         EN -> en

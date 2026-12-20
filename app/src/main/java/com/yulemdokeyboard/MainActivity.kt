@@ -87,7 +87,7 @@ class MainActivity : AppCompatActivity() {
         }
         addBtn(relangLabel(), false) {
             AppStrings.resetIntro(this)
-            startActivity(Intent(this, IntroActivity::class.java))
+            startActivity(Intent(this, IntroActivity::class.java).putExtra(IntroActivity.EXTRA_RELANG, true))
             finish()
         }
 
