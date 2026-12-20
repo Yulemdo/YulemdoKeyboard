@@ -98,7 +98,7 @@ class YulemdoInputMethodService : InputMethodService() {
             tb.layoutParams?.let { it.height = ((if (land) 34 else 44) * d).toInt(); tb.layoutParams = it }
         }
         keyboardView.onOrientationChanged()
-        panelHeightPx = keyboardView.desiredHeight(4)
+        panelHeightPx = keyboardView.desiredHeight(5)
         if (::emojiPanel.isInitialized && !searchMode) setEmojiPanelHeight(panelHeightPx)
         if (::clipPanel.isInitialized) clipPanel.applyBaseHeight(panelHeightPx)
         root.requestLayout()
@@ -164,7 +164,7 @@ class YulemdoInputMethodService : InputMethodService() {
             buildToolbar(),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ((if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 34 else 44) * resources.displayMetrics.density).toInt())
         )
-        panelHeightPx = keyboardView.desiredHeight(4)
+        panelHeightPx = keyboardView.desiredHeight(5)
         // Vertikal: emoji paneli (qidiruvda yuqorida), nusxalar paneli, klaviatura
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(
@@ -420,6 +420,14 @@ class YulemdoInputMethodService : InputMethodService() {
     // ===== Sahifalar / tillar =====
     private fun letterLayout(): KeyboardLayout = LayoutStorage.getLayoutFor(this, lang)
 
+    /** Harflar sahifasi tepasiga alohida raqamlar qatori (1..0) qo'shadi; qolgan qatorlar bir pog'ona pastga suriladi. */
+    private fun withNumberRow(l: KeyboardLayout): KeyboardLayout {
+        val keys = mutableListOf<KeyData>()
+        "1234567890".forEachIndexed { i, c -> keys.add(KeyData(c.toString(), c.toString(), row = 0, col = i)) }
+        l.keys.forEach { keys.add(it.copy(row = it.row + 1)) }
+        return KeyboardLayout(l.name, l.rows + 1, l.cols, keys)
+    }
+
     private fun showPage(p: Page) {
         page = p
         shiftOn = false
@@ -433,7 +441,7 @@ class YulemdoInputMethodService : InputMethodService() {
                 else -> emptyMap()
             }
         keyboardView.layoutModel = when (p) {
-            Page.LETTERS -> letterLayout()
+            Page.LETTERS -> withNumberRow(letterLayout())
             Page.SYM1 -> LayoutStorage.getSymbolsLayout(this, 1)
             Page.SYM2 -> LayoutStorage.getSymbolsLayout(this, 2)
         }

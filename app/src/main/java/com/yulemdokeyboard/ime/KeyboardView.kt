@@ -26,7 +26,7 @@ import com.yulemdokeyboard.model.SpecialCodes
  * Ixcham, gradientli "glass" klaviatura.
  * - Balandligi qat'iy (dp) -> tugmalar ekranni to'ldirib yubormaydi.
  * - Maxsus tugmalar (shift, backspace, enter, globus, emoji) emoji emas, Canvas bilan chizilgan ikonkalar.
- * - Birinchi qatorda raqam ishoralari (1..0); tugmani uzoq bosilsa raqam yoziladi.
+ * - Raqamlar harflar tepasida alohida qator; istalgan tugma bosib turilsa tinmasdan yoziladi.
  */
 class KeyboardView @JvmOverloads constructor(
     context: Context,
@@ -264,10 +264,8 @@ class KeyboardView @JvmOverloads constructor(
             val rowW = unit * units + colGapPx * (rowKeys.size - 1)
             var x = (width - rowW) / 2f
             val y = vertPad + ri * (rowHeightPx + rowGapPx)
-            val firstRow = ri == 0
             ri++
 
-            var digitIdx = 0
             rowKeys.forEachIndexed { i, k ->
                 val w = unit * k.width
                 keyRects[k] = RectF(x, y, x + w, y + rowHeightPx)
@@ -275,8 +273,6 @@ class KeyboardView @JvmOverloads constructor(
                 // Muqobil belgi (ё, ъ) yoki 1-qatordagi birinchi 10 ta harfga raqam ishorasi
                 if (!k.isSpecial && altKeys[k.code] != null) {
                     hints[k] = altKeys[k.code]!!
-                } else if (!k.isSpecial && k.label.firstOrNull()?.isLetter() == true) {
-                    if (firstRow && digitIdx < 10) { hints[k] = ((digitIdx + 1) % 10).toString(); digitIdx++ }
                 }
             }
         }
@@ -668,8 +664,29 @@ class KeyboardView @JvmOverloads constructor(
 
     private fun stopRepeat() {
         repeatHandler.removeCallbacks(repeatRunnable)
+        repeatHandler.removeCallbacks(charRepeatRunnable)
         backspaceHeld = false
         repeatCount = 0
+    }
+
+    // Har qanday harf / raqam / belgi / space bosib turilsa - kompyuterdagidek tinmasdan yoziladi.
+    // (Muqobil belgisi bor tugmalar - ё, ъ, ʼ - bundan mustasno: ularda uzoq bosish muqobilni yozadi.)
+    private fun repeatsOnHold(k: KeyData): Boolean {
+        if (hints[k] != null) return false
+        if (k.isSpecial) return k.code == SpecialCodes.SPACE
+        return k.label.isNotEmpty()
+    }
+
+    private val charRepeatRunnable = object : Runnable {
+        override fun run() {
+            val k = pressedKey ?: return
+            if (!repeatsOnHold(k) || langMenuActive) return
+            longPressConsumed = true            // qo'yib yuborganda yana bir marta yozilmasin
+            hidePreview()
+            onKeyPressed?.invoke(k)
+            repeatCount++
+            repeatHandler.postDelayed(this, when { repeatCount > 30 -> 18L; repeatCount > 10 -> 28L; else -> 42L })
+        }
     }
 
     override fun onDetachedFromWindow() {
@@ -694,6 +711,9 @@ class KeyboardView @JvmOverloads constructor(
                     backspaceHeld = true
                     onKeyPressed?.invoke(key)
                     repeatHandler.postDelayed(repeatRunnable, 330L)
+                } else if (key != null && repeatsOnHold(key)) {
+                    repeatCount = 0
+                    repeatHandler.postDelayed(charRepeatRunnable, 400L)
                 }
                 invalidate()
                 return true
@@ -708,6 +728,9 @@ class KeyboardView @JvmOverloads constructor(
                     pressedKey = key
                     downTime = event.eventTime
                     showPreview(key)
+                    if (key != null && repeatsOnHold(key)) {
+                        repeatHandler.postDelayed(charRepeatRunnable, 400L)
+                    }
                     invalidate()
                 }
                 return true
