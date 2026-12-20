@@ -194,7 +194,12 @@ class IntroActivity : AppCompatActivity() {
                 AppStrings.setLang(this@IntroActivity, appLang)
                 // Klaviaturaning boshlang'ich tili ham shu bo'ladi
                 LayoutStorage.setLanguage(this@IntroActivity, keyboardLang)
-                LayoutStorage.setLanguageEnabled(this@IntroActivity, keyboardLang, true)
+                if (intent.getBooleanExtra(EXTRA_RELANG, false)) {
+                    LayoutStorage.setLanguageEnabled(this@IntroActivity, keyboardLang, true)
+                } else {
+                    // Ilk kirishda: faqat tanlangan til yoqiladi, qolganlarini foydalanuvchi o'zi yoqadi
+                    LayoutStorage.enableOnly(this@IntroActivity, keyboardLang)
+                }
                 page = 1
                 render()
             }

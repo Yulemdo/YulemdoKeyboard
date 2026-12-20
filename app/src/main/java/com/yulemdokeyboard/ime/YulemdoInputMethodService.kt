@@ -241,7 +241,7 @@ class YulemdoInputMethodService : InputMethodService() {
                 isClickable = true
                 background = circleBg(KeyboardView.circleColorFor(this@YulemdoInputMethodService))
                 setOnClickListener {
-                    performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                    com.yulemdokeyboard.Haptics.tick(this@YulemdoInputMethodService)
                     onClick()
                 }
             }
@@ -253,11 +253,11 @@ class YulemdoInputMethodService : InputMethodService() {
         fontIcon = IconView(this, IconView.Type.FONT, iconColor).apply {
             isClickable = true
             setOnClickListener {
-                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                com.yulemdokeyboard.Haptics.tick(this@YulemdoInputMethodService)
                 toggleFont()
             }
             setOnLongClickListener {
-                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                com.yulemdokeyboard.Haptics.tick(this@YulemdoInputMethodService, long = true)
                 showFontMenu(this)
                 true
             }

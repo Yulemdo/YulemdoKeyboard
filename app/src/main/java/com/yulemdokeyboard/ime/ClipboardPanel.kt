@@ -327,7 +327,7 @@ class ClipboardPanel(
             isClickable = true
             setOnClickListener { if (selecting) toggleSelect(text) else onPaste(text) }
             setOnLongClickListener {
-                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                com.yulemdokeyboard.Haptics.tick(context, long = true)
                 showMenu(this, text, isPinned, s)
                 true
             }

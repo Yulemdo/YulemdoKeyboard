@@ -186,6 +186,13 @@ object LayoutStorage {
         return Languages.order.filter { it in set }.ifEmpty { Languages.order }
     }
 
+    /** Faqat bitta tilni yoqadi (qolganlari o'chiq) va uni joriy til qiladi. */
+    fun enableOnly(context: Context, lang: String) {
+        getCustomLanguages(context)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("enabled_langs", lang).putString("language", lang).apply()
+    }
+
     /** false qaytarsa - kamida bitta til yoniq qolishi kerak, shuning uchun o'chirilmadi. */
     fun setLanguageEnabled(context: Context, lang: String, enabled: Boolean): Boolean {
         val cur = getEnabledLanguages(context).toMutableList()

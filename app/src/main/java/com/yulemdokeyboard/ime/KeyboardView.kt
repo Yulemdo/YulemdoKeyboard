@@ -536,7 +536,7 @@ class KeyboardView @JvmOverloads constructor(
         // Samsung kabi pop-up: [harf | raqam], raqam olov rangda ajralib turadi. Raqam darhol yoziladi
         showHintPopup(k, h)
         longPressConsumed = true
-        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        com.yulemdokeyboard.Haptics.tick(context, long = true)
         onKeyPressed?.invoke(KeyData(label = h, code = h, row = k.row, col = k.col))
     }
 
@@ -626,7 +626,7 @@ class KeyboardView @JvmOverloads constructor(
         if (k.code != SpecialCodes.LANG_SWITCH) return@Runnable
         longPressConsumed = true
         langMenuActive = true
-        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        com.yulemdokeyboard.Haptics.tick(context, long = true)
         onKeyPressed?.invoke(KeyData("", SpecialCodes.LANG_PICKER, k.row, k.col, isSpecial = true))
     }
 
@@ -732,6 +732,7 @@ class KeyboardView @JvmOverloads constructor(
                 stopRepeat()
                 longPressConsumed = false
                 pressedKey = key
+                if (key != null) com.yulemdokeyboard.Haptics.tick(context)
                 showPreview(key)
                 if (key?.code == SpecialCodes.BACKSPACE) {
                     backspaceHeld = true
@@ -753,6 +754,7 @@ class KeyboardView @JvmOverloads constructor(
                     startRelease(pressedKey)
                     pressedKey = key
                     downTime = event.eventTime
+                    if (key != null) com.yulemdokeyboard.Haptics.tick(context)
                     showPreview(key)
                     if (key != null && repeatsOnHold(key)) {
                         repeatHandler.postDelayed(charRepeatRunnable, 400L)

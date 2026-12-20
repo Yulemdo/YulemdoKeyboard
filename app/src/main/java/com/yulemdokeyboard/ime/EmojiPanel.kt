@@ -110,7 +110,7 @@ class EmojiPanel(
         closeIcon.apply {
             isClickable = true
             visibility = GONE
-            setOnClickListener { performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onExitSearch() }
+            setOnClickListener { com.yulemdokeyboard.Haptics.tick(context); onExitSearch() }
         }
         row.addView(closeIcon, LayoutParams((38 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         updateQueryText()
@@ -219,7 +219,7 @@ class EmojiPanel(
         // Klaviatura ikonkasi - harflarga qaytish (avval "ABC" yozuvi edi)
         add(IconView(context, IconView.Type.KEYBOARD, iconColor).apply {
             isClickable = true
-            setOnClickListener { performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onBack() }
+            setOnClickListener { com.yulemdokeyboard.Haptics.tick(context); onBack() }
         }, 1.4f)
 
         // Oxirgi ishlatilganlar
@@ -238,7 +238,7 @@ class EmojiPanel(
     private fun addTab(bar: LinearLayout, index: Int, type: IconView.Type) {
         val v = IconView(context, type, iconColor).apply {
             isClickable = true
-            setOnClickListener { performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); select(index) }
+            setOnClickListener { com.yulemdokeyboard.Haptics.tick(context); select(index) }
         }
         tabViews[index] = v
         bar.addView(v, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
@@ -256,7 +256,7 @@ class EmojiPanel(
     private fun handleBackspaceTouch(v: View, ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                com.yulemdokeyboard.Haptics.tick(context)
                 onBackspace()
                 repeating = true
                 handler.postDelayed(repeatRunnable, 400L)

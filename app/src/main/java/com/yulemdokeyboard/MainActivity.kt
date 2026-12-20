@@ -10,9 +10,11 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.util.TypedValue
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.SwitchCompat
@@ -180,6 +182,7 @@ class MainActivity : AppCompatActivity() {
             }
             card.addView(sw, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        addVibrationSection(card)
         cardRef = card
         root.addView(
             card,
@@ -187,6 +190,87 @@ class MainActivity : AppCompatActivity() {
                 topMargin = Ui.dp(this@MainActivity, 20)
             }
         )
+    }
+
+    // ===== Vibratsiya =====
+    private fun vibTitle(): String = when (AppStrings.getLang(this)) {
+        AppStrings.RU -> "Вибрация"
+        AppStrings.EN -> "Vibration"
+        AppStrings.KAA -> "Vibraciya"
+        else -> "Vibratsiya"
+    }
+
+    private fun vibStrengthLabel(): String = when (AppStrings.getLang(this)) {
+        AppStrings.RU -> "Сила вибрации"
+        AppStrings.EN -> "Vibration strength"
+        AppStrings.KAA -> "Vibraciya kúshi"
+        else -> AppStrings.uzFor(AppStrings.getLang(this), "Vibratsiya küçi")
+    }
+
+    private fun addVibrationSection(card: LinearLayout) {
+        val d = Ui.dp(this, 1)
+        card.addView(View(this).apply { setBackgroundColor(Ui.RIM) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxOf(1, d / 2)).apply {
+                topMargin = Ui.dp(this@MainActivity, 10); bottomMargin = Ui.dp(this@MainActivity, 4)
+            })
+
+        val thumb = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(Ui.ACCENT, Ui.TEXT_SECONDARY)
+        )
+        val track = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(Ui.withAlpha(Ui.ACCENT, 0x66), Ui.RIM)
+        )
+        val label = TextView(this).apply {
+            text = vibStrengthLabel()
+            setTextColor(Ui.TEXT_SECONDARY)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        }
+        val bar = SeekBar(this).apply {
+            max = 99                                   // 0..99 -> kuch 1..100
+            progress = Haptics.level(this@MainActivity) - 1
+            progressTintList = ColorStateList.valueOf(Ui.ACCENT)
+            progressBackgroundTintList = ColorStateList.valueOf(Ui.RIM)
+            thumbTintList = ColorStateList.valueOf(Ui.ACCENT)
+        }
+        fun applyEnabled(on: Boolean) {
+            bar.isEnabled = on
+            bar.alpha = if (on) 1f else 0.4f
+            label.alpha = if (on) 1f else 0.4f
+        }
+        val sw = SwitchCompat(this).apply {
+            text = vibTitle()
+            setTextColor(Ui.TEXT_PRIMARY)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            thumbTintList = thumb
+            trackTintList = track
+            isChecked = Haptics.isOn(this@MainActivity)
+            setPadding(0, Ui.dp(this@MainActivity, 8), 0, Ui.dp(this@MainActivity, 8))
+            setOnCheckedChangeListener { _, checked ->
+                Haptics.setOn(this@MainActivity, checked)
+                applyEnabled(checked)
+                if (checked) Haptics.preview(this@MainActivity)
+            }
+        }
+        card.addView(sw, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        card.addView(label)
+
+        var lastBuzz = 0L
+        bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                Haptics.setLevel(this@MainActivity, p + 1)
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastBuzz > 70) { lastBuzz = now; Haptics.preview(this@MainActivity) }
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) { Haptics.preview(this@MainActivity) }
+        })
+        card.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = Ui.dp(this@MainActivity, 4)
+        })
+        applyEnabled(sw.isChecked)
     }
 
     private fun relangLabel(): String = when (AppStrings.getLang(this)) {
