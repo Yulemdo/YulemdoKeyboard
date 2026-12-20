@@ -630,7 +630,8 @@ class YulemdoInputMethodService : InputMethodService() {
         if (ovH <= 0) { langOverlay = null; return }
         frame.addView(ov, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ovH, Gravity.TOP or Gravity.START))
         keyboardView.langMenuMove = { rx, ry -> ov.hover(rx, ry) }
-        keyboardView.langMenuRelease = { _, _ -> ov.clearHover() }   // oyna ochiq qoladi
+        ov.holding = true   // barmoq ko'tarilmaguncha oyna yopilmaydi
+        keyboardView.langMenuRelease = { _, _ -> ov.clearHover(); ov.onFingerUp() }   // oyna ochiq qoladi
     }
 
     // ===== Emoji qidiruvi =====

@@ -59,6 +59,17 @@ class LangOverlay(
 
     private var closing = false
     private var finished = false
+
+    /** Barmoq globusda hali bosib turilganda true: bu paytda oyna hech qachon yopilmaydi va teginishlarni qabul qilmaydi. */
+    var holding = false
+    private var releasedAt = 0L
+    private var downSeen = false
+
+    /** Globusdan barmoq ko'tarilganda chaqiriladi (yoki teginish bekor bo'lganda). */
+    fun onFingerUp() {
+        holding = false
+        releasedAt = SystemClock.uptimeMillis()
+    }
     private var hovered: TextView? = null
     private var anim: ValueAnimator? = null
     private var p = 0f          // 0 = panel yashirin (tepada), 1 = to'liq tushgan
@@ -72,34 +83,37 @@ class LangOverlay(
 
     // ===== Rang va gradient sozlamalari =====
     /** Olovrang kuchi (1 = standart ~20%). */
-    private val fireStrength = 1f
-    private val fireColor = Color.parseColor("#FF5A1F")
+    private val fireStrength = 0.32f      // juda kam miqdor
+    private val redColor = Color.parseColor("#FF3B30")
+    private val yellowColor = Color.parseColor("#FFC93C")
     private val bgBase = if (night) Color.parseColor("#050505") else Color.parseColor("#F7F7F9")
 
+    // c: 0 = qizil, 1 = sariq
     private class Blob(
         val fx: Float, val fy: Float, val r: Float, val a: Float,
-        val ax: Float, val ay: Float, val sp: Float, val ph: Float
+        val ax: Float, val ay: Float, val sp: Float, val ph: Float, val c: Int
     )
 
     private val blobs = listOf(
-        Blob(0.02f, 0.06f, 0.55f, 0.62f, 0.07f, 0.10f, 0.50f, 0.0f),
-        Blob(0.98f, 0.10f, 0.50f, 0.52f, 0.06f, 0.12f, 0.43f, 1.7f),
-        Blob(0.03f, 0.96f, 0.50f, 0.52f, 0.08f, 0.09f, 0.38f, 3.1f),
-        Blob(0.97f, 0.94f, 0.55f, 0.62f, 0.07f, 0.11f, 0.47f, 4.4f),
-        Blob(0.36f, 0.55f, 0.26f, 0.26f, 0.14f, 0.16f, 0.33f, 2.3f),
-        Blob(0.70f, 0.38f, 0.24f, 0.22f, 0.13f, 0.18f, 0.29f, 5.2f)
+        Blob(0.02f, 0.06f, 0.55f, 0.62f, 0.07f, 0.10f, 0.50f, 0.0f, 0),
+        Blob(0.98f, 0.10f, 0.50f, 0.52f, 0.06f, 0.12f, 0.43f, 1.7f, 1),
+        Blob(0.03f, 0.96f, 0.50f, 0.52f, 0.08f, 0.09f, 0.38f, 3.1f, 1),
+        Blob(0.97f, 0.94f, 0.55f, 0.62f, 0.07f, 0.11f, 0.47f, 4.4f, 0),
+        Blob(0.36f, 0.55f, 0.26f, 0.26f, 0.14f, 0.16f, 0.33f, 2.3f, 1),
+        Blob(0.70f, 0.38f, 0.24f, 0.22f, 0.13f, 0.18f, 0.29f, 5.2f, 0)
     )
 
-    private val blobShader = RadialGradient(
+    private fun blobShaderFor(color: Int) = RadialGradient(
         0f, 0f, 1f,
         intArrayOf(
-            (fireColor and 0x00FFFFFF) or (0xFF shl 24),
-            (fireColor and 0x00FFFFFF) or (0x7A shl 24),
-            (fireColor and 0x00FFFFFF)
+            (color and 0x00FFFFFF) or (0xFF shl 24),
+            (color and 0x00FFFFFF) or (0x7A shl 24),
+            (color and 0x00FFFFFF)
         ),
         floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
     )
-    private val blobPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = blobShader }
+    private val blobPaintRed = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = blobShaderFor(redColor) }
+    private val blobPaintYellow = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = blobShaderFor(yellowColor) }
     private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = bgBase }
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -168,7 +182,15 @@ class LangOverlay(
                 else -> setStroke((1 * d).toInt(), chipStroke)
             }
         }
-        tv.background = bg
+        // Tillar tugmalariga ham juda kam qizil -> sariq gradient (bosib turilganda tekis rang)
+        tv.background = if (hover) bg else {
+            val a = if (active) 0x30 else 0x1C
+            val warm = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf((redColor and 0x00FFFFFF) or (a shl 24), (yellowColor and 0x00FFFFFF) or (a shl 24))
+            ).apply { cornerRadius = 100 * d }
+            android.graphics.drawable.LayerDrawable(arrayOf(bg, warm))
+        }
         tv.elevation = 0f
         tv.setTextColor(if (hover) (if (night) Color.BLACK else Color.WHITE) else fg)
     }
@@ -280,11 +302,12 @@ class LangOverlay(
             val cy = off + panelH * (b.fy + b.ay * cos(t * b.sp * 0.8f + b.ph * 1.3f))
             val r = base * b.r * 1.7f * (1f + 0.06f * sin(t * b.sp * 1.7f + b.ph))
             val a = b.a * fireStrength * k * (0.88f + 0.12f * sin(t * b.sp * 1.3f + b.ph * 2f))
-            blobPaint.alpha = (a * 255f).toInt().coerceIn(0, 255)
+            val bp = if (b.c == 0) blobPaintRed else blobPaintYellow
+            bp.alpha = (a * 255f).toInt().coerceIn(0, 255)
             canvas.save()
             canvas.translate(cx, cy)
             canvas.scale(r, r)
-            canvas.drawCircle(0f, 0f, 1f, blobPaint)
+            canvas.drawCircle(0f, 0f, 1f, bp)
             canvas.restore()
         }
         canvas.restore()
@@ -361,9 +384,14 @@ class LangOverlay(
     fun clearHover() = hover(-1f, -1f)
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (closing) return true
+        if (closing || holding) return true
         when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> downSeen = true
+            MotionEvent.ACTION_CANCEL -> downSeen = false
             MotionEvent.ACTION_UP -> {
+                // Globusdan ko'tarilgan barmoqning "UP"i yoki yangi bosishsiz kelgan UP oynani yopmasin
+                if (!downSeen || SystemClock.uptimeMillis() - releasedAt < 300L) { downSeen = false; return true }
+                downSeen = false
                 val tv = chipAt(event.rawX, event.rawY)
                 val lang = chips.firstOrNull { it.second === tv }?.first
                 if (lang != null) {

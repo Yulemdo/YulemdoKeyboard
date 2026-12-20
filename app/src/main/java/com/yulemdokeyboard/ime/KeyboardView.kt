@@ -791,8 +791,10 @@ class KeyboardView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                val wasMenu = langMenuActive
                 langMenuActive = false
                 langMenuMove?.invoke(-1f, -1f)
+                if (wasMenu) langMenuRelease?.invoke(-1f, -1f)   // teginish bekor bo'lsa ham oyna ochiq qoladi, lekin "ushlab turish" tugaydi
                 longPressConsumed = false
                 stopRepeat()
                 hidePreview()

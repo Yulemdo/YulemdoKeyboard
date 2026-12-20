@@ -7,13 +7,14 @@ import android.os.Vibrator
 import android.os.VibratorManager
 
 /**
- * Klaviatura vibratsiyasi: yoqish/o'chirish va kuch (1..100). Sozlamalar ilovada (Tillar ostida) o'zgartiriladi.
+ * Klaviatura vibratsiyasi: yoqish/o'chirish va kuch (1..300). Sozlamalar ilovada (Tillar ostida) o'zgartiriladi.
  */
 object Haptics {
     private const val PREFS = "yulemdo_app"
     private const val KEY_ON = "vib_on"
-    private const val KEY_LEVEL = "vib_level"
-    const val DEFAULT_LEVEL = 35
+    private const val KEY_LEVEL = "vib_level2"
+    const val MAX_LEVEL = 300
+    const val DEFAULT_LEVEL = 80
 
     fun isOn(ctx: Context): Boolean =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, true)
@@ -23,10 +24,10 @@ object Haptics {
     }
 
     fun level(ctx: Context): Int =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_LEVEL, DEFAULT_LEVEL).coerceIn(1, 100)
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_LEVEL, DEFAULT_LEVEL).coerceIn(1, MAX_LEVEL)
 
     fun setLevel(ctx: Context, v: Int) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_LEVEL, v.coerceIn(1, 100)).apply()
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_LEVEL, v.coerceIn(1, MAX_LEVEL)).apply()
     }
 
     private fun vibrator(ctx: Context): Vibrator? = try {
@@ -41,7 +42,7 @@ object Haptics {
     /** Yengil vibratsiya (tugma bosilganda). long = true bo'lsa biroz kuchliroq (uzoq bosish). */
     fun tick(ctx: Context, long: Boolean = false) {
         if (!isOn(ctx)) return
-        buzz(ctx, if (long) (level(ctx) * 1.3f).toInt().coerceAtMost(100) else level(ctx), if (long) 1.6f else 1f)
+        buzz(ctx, if (long) (level(ctx) * 1.3f).toInt().coerceAtMost(MAX_LEVEL) else level(ctx), if (long) 1.6f else 1f)
     }
 
     /** Sozlamada slayder surilganda kuchni sinab ko'rsatish (o'chiq bo'lsa ham ishlamaydi). */
@@ -54,9 +55,9 @@ object Haptics {
         val v = vibrator(ctx) ?: return
         if (!v.hasVibrator()) return
         try {
-            val dur = ((8 + lvl * 0.14f) * durMul).toLong()           // 8..22 ms
+            val dur = ((6 + lvl * 0.3f) * durMul).toLong()            // 1 -> ~6 ms, 300 -> ~96 ms
             if (Build.VERSION.SDK_INT >= 26) {
-                val amp = if (v.hasAmplitudeControl()) (12 + lvl * 2.4f).toInt().coerceIn(1, 255) else VibrationEffect.DEFAULT_AMPLITUDE
+                val amp = if (v.hasAmplitudeControl()) (10 + lvl * 2.1f).toInt().coerceIn(1, 255) else VibrationEffect.DEFAULT_AMPLITUDE   // ~120 da amplituda to'liq, undan keyin davomiylik o'sadi
                 v.vibrate(VibrationEffect.createOneShot(dur, amp))
             } else {
                 @Suppress("DEPRECATION")

@@ -14,6 +14,10 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.ClipDrawable
+import android.view.MotionEvent
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -208,10 +212,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addVibrationSection(card: LinearLayout) {
-        val d = Ui.dp(this, 1)
+        val ctx = this
+        fun dpi(v: Int) = Ui.dp(ctx, v)
         card.addView(View(this).apply { setBackgroundColor(Ui.RIM) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxOf(1, d / 2)).apply {
-                topMargin = Ui.dp(this@MainActivity, 10); bottomMargin = Ui.dp(this@MainActivity, 4)
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply {
+                topMargin = dpi(10); bottomMargin = dpi(4)
             })
 
         val thumb = ColorStateList(
@@ -222,53 +227,142 @@ class MainActivity : AppCompatActivity() {
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
             intArrayOf(Ui.withAlpha(Ui.ACCENT, 0x66), Ui.RIM)
         )
+
         val label = TextView(this).apply {
             text = vibStrengthLabel()
             setTextColor(Ui.TEXT_SECONDARY)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
         }
+        val value = TextView(this).apply {
+            setTextColor(Ui.TEXT_PRIMARY)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.END
+            text = Haptics.level(ctx).toString()
+        }
+
+        // Yo'l (track) qalin, tutqich (thumb) katta - barmoq bilan oson suriladi
+        val trackH = dpi(8)
+        val bg = GradientDrawable().apply { cornerRadius = trackH / 2f; setColor(Ui.RIM); setSize(-1, trackH) }
+        val fg = GradientDrawable().apply { cornerRadius = trackH / 2f; setColor(Ui.ACCENT); setSize(-1, trackH) }
+        val layers = LayerDrawable(arrayOf(bg, ClipDrawable(fg, Gravity.START, ClipDrawable.HORIZONTAL))).apply {
+            setId(0, android.R.id.background); setId(1, android.R.id.progress)
+        }
+        val knob = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Ui.ACCENT)
+            setStroke(dpi(3), Ui.withAlpha(Ui.ACCENT, 0x40))
+            setSize(dpi(32), dpi(32))
+        }
         val bar = SeekBar(this).apply {
-            max = 99                                   // 0..99 -> kuch 1..100
-            progress = Haptics.level(this@MainActivity) - 1
-            progressTintList = ColorStateList.valueOf(Ui.ACCENT)
-            progressBackgroundTintList = ColorStateList.valueOf(Ui.RIM)
-            thumbTintList = ColorStateList.valueOf(Ui.ACCENT)
+            max = Haptics.MAX_LEVEL - 1                 // 0..299 -> kuch 1..300
+            progress = Haptics.level(ctx) - 1
+            progressDrawable = layers
+            thumb = knob
+            splitTrack = false
+            thumbOffset = 0
+            setPadding(dpi(16), dpi(14), dpi(16), dpi(14))   // keng teginish zonasi
+            minimumHeight = dpi(56)
         }
+
+        fun setLevelUi(lv: Int, user: Boolean) {
+            val v = lv.coerceIn(1, Haptics.MAX_LEVEL)
+            Haptics.setLevel(ctx, v)
+            value.text = v.toString()
+            if (bar.progress != v - 1) bar.progress = v - 1
+        }
+
+        // - / + tugmalari: aniq sozlash uchun (bosib turilsa tez o'zgaradi)
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        fun stepBtn(txt: String, delta: Int): TextView {
+            val run = object : Runnable {
+                override fun run() {
+                    setLevelUi(Haptics.level(ctx) + delta, true)
+                    Haptics.preview(ctx)
+                    handler.postDelayed(this, 60)
+                }
+            }
+            return TextView(ctx).apply {
+                text = txt
+                gravity = Gravity.CENTER
+                setTextColor(Ui.TEXT_PRIMARY)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                background = Ui.glass(ctx, 20)
+                setOnTouchListener { v, e ->
+                    if (!v.isEnabled) return@setOnTouchListener false
+                    when (e.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            v.isPressed = true
+                            setLevelUi(Haptics.level(ctx) + delta, true); Haptics.preview(ctx)
+                            handler.removeCallbacks(run); handler.postDelayed(run, 380)
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { v.isPressed = false; handler.removeCallbacks(run) }
+                    }
+                    true
+                }
+            }
+        }
+        val minus = stepBtn("\u2212", -1)
+        val plus = stepBtn("+", +1)
+
         fun applyEnabled(on: Boolean) {
-            bar.isEnabled = on
-            bar.alpha = if (on) 1f else 0.4f
-            label.alpha = if (on) 1f else 0.4f
+            val a = if (on) 1f else 0.4f
+            bar.isEnabled = on; minus.isEnabled = on; plus.isEnabled = on
+            bar.alpha = a; label.alpha = a; value.alpha = a; minus.alpha = a; plus.alpha = a
         }
+
         val sw = SwitchCompat(this).apply {
             text = vibTitle()
             setTextColor(Ui.TEXT_PRIMARY)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             thumbTintList = thumb
             trackTintList = track
-            isChecked = Haptics.isOn(this@MainActivity)
-            setPadding(0, Ui.dp(this@MainActivity, 8), 0, Ui.dp(this@MainActivity, 8))
+            isChecked = Haptics.isOn(ctx)
+            setPadding(0, dpi(8), 0, dpi(8))
             setOnCheckedChangeListener { _, checked ->
-                Haptics.setOn(this@MainActivity, checked)
+                Haptics.setOn(ctx, checked)
                 applyEnabled(checked)
-                if (checked) Haptics.preview(this@MainActivity)
+                if (checked) Haptics.preview(ctx)
             }
         }
         card.addView(sw, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        card.addView(label)
 
+        // Sarlavha + raqam
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        card.addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // [-]  ======o======  [+]
         var lastBuzz = 0L
         bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                 if (!fromUser) return
-                Haptics.setLevel(this@MainActivity, p + 1)
+                setLevelUi(p + 1, true)
                 val now = android.os.SystemClock.uptimeMillis()
-                if (now - lastBuzz > 70) { lastBuzz = now; Haptics.preview(this@MainActivity) }
+                if (now - lastBuzz > 70) { lastBuzz = now; Haptics.preview(ctx) }
             }
             override fun onStartTrackingTouch(s: SeekBar?) {}
-            override fun onStopTrackingTouch(s: SeekBar?) { Haptics.preview(this@MainActivity) }
+            override fun onStopTrackingTouch(s: SeekBar?) { Haptics.preview(ctx) }
         })
-        card.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = Ui.dp(this@MainActivity, 4)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(minus, LinearLayout.LayoutParams(dpi(44), dpi(44)))
+        row.addView(bar, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(plus, LinearLayout.LayoutParams(dpi(44), dpi(44)))
+        card.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dpi(4)
+        })
+
+        // Chegaralar: 1 ... 300
+        val ends = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun end(t: String, g: Int) = TextView(ctx).apply {
+            text = t; gravity = g
+            setTextColor(Ui.TEXT_SECONDARY); setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        }
+        ends.addView(end("1", Gravity.START), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        ends.addView(end("${Haptics.MAX_LEVEL}", Gravity.END), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        card.addView(ends, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = dpi(48); marginEnd = dpi(48)
         })
         applyEnabled(sw.isChecked)
     }
