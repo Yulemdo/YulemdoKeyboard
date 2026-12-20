@@ -219,7 +219,7 @@ class MainActivity : AppCompatActivity() {
                 topMargin = dpi(10); bottomMargin = dpi(4)
             })
 
-        val thumb = ColorStateList(
+        val thumbCsl = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
             intArrayOf(Ui.ACCENT, Ui.TEXT_SECONDARY)
         )
@@ -315,7 +315,7 @@ class MainActivity : AppCompatActivity() {
             text = vibTitle()
             setTextColor(Ui.TEXT_PRIMARY)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            thumbTintList = thumb
+            thumbTintList = thumbCsl
             trackTintList = track
             isChecked = Haptics.isOn(ctx)
             setPadding(0, dpi(8), 0, dpi(8))
