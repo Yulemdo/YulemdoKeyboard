@@ -45,12 +45,12 @@ private const val TUTUQ = "\u02BC"
 fun defaultUzbekLayout(): KeyboardLayout {
     val keys = mutableListOf<KeyData>()
 
-    // Turkcha (Q) klaviatura odatiga mos: ğ - p yonida, ş - l yonida, ö va ç - pastki qator oxirida.
-    // 1-qator 11 ta, 2-qator 11 ta tugma: qatorlar bir tekis, tugmalar bir xil kenglikda.
-    listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "ğ")
+    // W yo'q (QERTY). Har ikki qator 10 tadan -> tugmalar boshqa tillardagi (ingliz va h.k.) kenglikda.
+    // ğ - p yonida, ş - l yonida, ö va ç - pastki qator oxirida; tutuq belgisi (ʼ) pastki qatorda.
+    listOf("q", "e", "r", "t", "y", "u", "i", "o", "p", "ğ")
         .forEachIndexed { i, c -> keys.add(KeyData(c, c, row = 0, col = i)) }
 
-    listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "ş", TUTUQ)
+    listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "ş")
         .forEachIndexed { i, c -> keys.add(KeyData(c, c, row = 1, col = i)) }
 
     keys.add(KeyData("", SpecialCodes.SHIFT, row = 2, col = 0, width = 1.3f, isSpecial = true))
@@ -62,9 +62,10 @@ fun defaultUzbekLayout(): KeyboardLayout {
     // Emoji tugmasi endi klaviatura tepasidagi panelda. Vergul space'ning chap tomonida.
     keys.add(KeyData("", SpecialCodes.LANG_SWITCH, row = 3, col = 1, isSpecial = true))
     keys.add(KeyData(",", ",", row = 3, col = 2))
-    keys.add(KeyData("", SpecialCodes.SPACE, row = 3, col = 3, width = 4.4f, isSpecial = true))
-    keys.add(KeyData(".", ".", row = 3, col = 4))
-    keys.add(KeyData("", SpecialCodes.ENTER, row = 3, col = 5, width = 1.6f, isSpecial = true))
+    keys.add(KeyData("", SpecialCodes.SPACE, row = 3, col = 3, width = 3.4f, isSpecial = true))
+    keys.add(KeyData(TUTUQ, TUTUQ, row = 3, col = 4))
+    keys.add(KeyData(".", ".", row = 3, col = 5))
+    keys.add(KeyData("", SpecialCodes.ENTER, row = 3, col = 6, width = 1.6f, isSpecial = true))
 
     return KeyboardLayout(name = "Özbek (standart)", rows = 4, cols = 11, keys = keys)
 }

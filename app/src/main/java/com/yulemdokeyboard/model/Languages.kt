@@ -83,11 +83,11 @@ private fun letterLayout(
     return KeyboardLayout(name = name, rows = 4, cols = r0.size, keys = keys)
 }
 
-/** Oʻzbek eski lotin alifbosi (V2): oʻ, gʻ, sh, ch ikki harf bo'lib yoziladi; "l" yonida ʻ tugmasi (bosib tursa ʼ). */
+/** Oʻzbek eski lotin alifbosi (V2): oʻ, gʻ, sh, ch ikki harf bo'lib yoziladi; W yo'q; ʻ tugmasi L tepasida (bir bosish ʻ, bosib tursa ʼ). */
 fun uzbekV2Layout(): KeyboardLayout = letterLayout(
     "O\u02BBzbekcha (V2)",
-    listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
-    listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "\u02BB"),
+    listOf("q", "e", "r", "t", "y", "u", "i", "o", "p", "\u02BB"),
+    listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
     listOf("z", "x", "c", "v", "b", "n", "m")
 )
 
