@@ -6,8 +6,11 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
@@ -15,12 +18,14 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.TextView
 import com.yulemdokeyboard.model.Languages
-import java.util.Random
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -28,13 +33,16 @@ import kotlin.math.sin
 
 /**
  * Globus tugmasi bosib turilganda chiqadigan til tanlash oynasi.
- *  - OCHILISH: klaviatura (blurSiz) globus tugmasi tomon siqilib, kichik qora nuqtaga aylanib yo'qoladi.
- *    So'ng qora fonda juda ko'p, juda tez yulduzlar oqadi, tillar tugmalari ularning oldida suzib chiqadi.
- *  - YOPILISH: tugmalar va yulduzlar so'nadi, qora nuqta kattalashib, suyuqlik kabi pastga tortilib
- *    (avval vertikal cho'ziladi, keyin kengayadi, yengil "to'lqin" bilan) klaviatura bo'lib paydo bo'ladi.
+ *  - OCHILISH: klaviatura yumaloqlanib, yon tomondan ingichkalashib, tepa-markazdagi qora nuqtaga
+ *    "sorilgandek" yig'iladi (cho'ziluvchan, silliq).
+ *  - Orqa fon: 80% rejimga qarab oq/qora, 20% olovrang - burchaklarda va ba'zi joylarda sekin
+ *    harakatlanuvchi yumshoq (blur) gradient. Yulduzlar yo'q.
+ *  - Til tugmalari qimirlamaydi: faqat silliq paydo bo'ladi va yo'qoladi.
+ *  - YOPILISH: qora nuqta kattalashib, suyuqlik kabi pastga tortilib (avval cho'ziladi, keyin kengayadi),
+ *    yumaloq burchaklari asta-sekin to'g'rilanib, klaviatura sifatida sekin qaytadi.
  *  - Barmoq ko'tarilganda OYNA YOPILMAYDI: tilni bosib tanlanadi, bo'sh joyga bosilsa yopiladi.
  *
- * blurTarget - endi blur emas, siqiladigan/cho'ziladigan klaviatura ildizi (root).
+ * blurTarget - siqiladigan/cho'ziladigan klaviatura ildizi (root).
  */
 class LangOverlay(
     context: Context,
@@ -54,40 +62,73 @@ class LangOverlay(
     var area = Rect()
 
     private var closing = false
+    private var finished = false
     private var hovered: TextView? = null
     private var openAnim: ValueAnimator? = null
     private var closeAnim: ValueAnimator? = null
 
     // Holatlar (0..1)
-    private var bgA = 0f        // qora fon zichligi
-    private var starsA = 0f     // yulduzlar ko'rinishi
+    private var bgA = 0f        // orqa fon zichligi
     private var dotA = 0f       // qora nuqta ko'rinishi
-    private var dotR = 7f * d   // nuqta radiusi
+    private val dotR = 7f * d   // nuqta radiusi
+    private var cornerR = 0f    // klaviatura ildizining burchak radiusi (animatsiya vaqtida)
 
-    // ===== Yulduzlar: juda ko'p va juda tez (yashin tezligi) =====
-    private val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE }
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    // ===== Orqa fon sozlamalari =====
+    /** Olovrang kuchi (1 = standart ~20%). Ko'paytirsangiz - olovrang ko'proq. */
+    private val fireStrength = 1f
+    private val fireColor = Color.parseColor("#FF5A1F")
+    private val bgBase = if (night) Color.parseColor("#050505") else Color.parseColor("#F7F7F9")
+
+    private class Blob(
+        val fx: Float, val fy: Float, val r: Float, val a: Float,
+        val ax: Float, val ay: Float, val sp: Float, val ph: Float
+    )
+
+    // fx, fy - joylashuv (kenglik/balandlik ulushi), r - radius (kenglik ulushi), a - zichlik,
+    // ax, ay - siljish amplitudasi, sp - tezlik (rad/s), ph - boshlang'ich faza
+    private val blobs = listOf(
+        Blob(0.02f, 0.06f, 0.55f, 0.62f, 0.07f, 0.10f, 0.50f, 0.0f),   // chap-tepa burchak
+        Blob(0.98f, 0.10f, 0.50f, 0.52f, 0.06f, 0.12f, 0.43f, 1.7f),   // o'ng-tepa burchak
+        Blob(0.03f, 0.96f, 0.50f, 0.52f, 0.08f, 0.09f, 0.38f, 3.1f),   // chap-past burchak
+        Blob(0.97f, 0.94f, 0.55f, 0.62f, 0.07f, 0.11f, 0.47f, 4.4f),   // o'ng-past burchak
+        Blob(0.36f, 0.55f, 0.26f, 0.26f, 0.14f, 0.16f, 0.33f, 2.3f),   // o'rtadagi yumshoq dog'
+        Blob(0.70f, 0.38f, 0.24f, 0.22f, 0.13f, 0.18f, 0.29f, 5.2f)    // o'rtadagi yumshoq dog'
+    )
+
+    private val blobShader = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(
+            (fireColor and 0x00FFFFFF) or (0xFF shl 24),
+            (fireColor and 0x00FFFFFF) or (0x7A shl 24),
+            (fireColor and 0x00FFFFFF)
+        ),
+        floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
+    )
+    private val blobPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = blobShader }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.BLACK }
     private val dotRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.2f * d
         color = if (night) Color.parseColor("#88FFFFFF") else Color.parseColor("#55000000")
     }
-    private var starX = FloatArray(0); private var starY = FloatArray(0)
-    private var starSpeed = FloatArray(0); private var starSize = FloatArray(0); private var starPhase = FloatArray(0)
-    private val maxSpeed = 2900f * d
+
     private val startMs = SystemClock.uptimeMillis()
     private var loop: ValueAnimator? = null
-    private var entered = false          // kirish tugagach tugmalar sekin "suzib" turadi
 
     private val fg = if (night) Color.WHITE else Color.BLACK
     private val chipStroke = if (night) Color.parseColor("#55FFFFFF") else Color.parseColor("#44000000")
-    private val bgBase = if (night) Color.parseColor("#05070F") else Color.parseColor("#F4F6FB")
 
     private val hGap = (10 * d).toInt()
     private val vGap = (10 * d).toInt()
     private val chipH = (46 * d).toInt()
     private val sideMargin = (16 * d).toInt()
+
+    // Klaviatura ildizi animatsiya vaqtida yumaloq burchakli bo'lishi uchun
+    private val roundOutline = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+            outline.setRoundRect(0, 0, view.width, view.height, cornerR)
+        }
+    }
 
     init {
         isClickable = true
@@ -183,92 +224,81 @@ class LangOverlay(
     // ===== Yordamchilar =====
     private fun ph(t: Float, from: Float, to: Float): Float = ((t - from) / (to - from)).coerceIn(0f, 1f)
     private fun ease(x: Float): Float = x * x * (3f - 2f * x)
+    private fun easeInOut(x: Float): Float =
+        if (x < 0.5f) 4f * x * x * x else 1f - (-2f * x + 2f).pow(3) / 2f
     private fun backOut(x: Float, c1: Float): Float {
         val c3 = c1 + 1f
         val y = x - 1f
         return 1f + c3 * y * y * y + c1 * y * y
     }
 
+    /** Nuqta joyi: klaviatura maydonining tepa-markazi. */
+    private fun dotX() = width / 2f
+    private fun dotY() = (if (area.height() > 0) area.top else 0) + 30f * d
+
     private fun setBg() {
         val a = (bgA * 255f).toInt().coerceIn(0, 255)
         setBackgroundColor((bgBase and 0x00FFFFFF) or (a shl 24))
     }
 
-    /** Klaviatura ildizini globus tugmasiga qarab siqadi/cho'zadi. sx/sy - masshtab, ty - pastga siljish. */
-    private fun applyRoot(sx: Float, sy: Float, ty: Float, alpha: Float) {
+    /** Klaviatura ildizini tepa-markazdagi nuqtaga qarab siqadi/cho'zadi. */
+    private fun applyRoot(sx: Float, sy: Float, alpha: Float) {
         val v = blurTarget
-        v.pivotX = origin[0]
-        v.pivotY = origin[1]
+        if (v.outlineProvider !== roundOutline) {
+            v.outlineProvider = roundOutline
+            v.clipToOutline = true
+        }
+        v.pivotX = dotX()
+        v.pivotY = dotY()
         val minX = if (v.width > 0) (2f * dotR / v.width) else 0.001f
         val minY = if (v.height > 0) (2f * dotR / v.height) else 0.001f
         v.scaleX = max(sx, minX)
         v.scaleY = max(sy, minY)
-        v.translationY = ty
+        v.translationY = 0f
         v.alpha = alpha.coerceIn(0f, 1f)
+        v.invalidateOutline()
     }
 
     private fun resetRoot() {
         val v = blurTarget
         v.scaleX = 1f; v.scaleY = 1f; v.translationY = 0f; v.alpha = 1f
+        v.clipToOutline = false
+        v.outlineProvider = ViewOutlineProvider.BACKGROUND
+        v.invalidateOutline()
     }
 
-    // ===== Animatsiyalar =====
+    // ===== Chizish: harakatlanuvchi yumshoq gradient + nuqta =====
     private fun startLoop() {
         if (loop != null) return
         loop = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1000
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
-            addUpdateListener {
-                if (entered && !closing) {
-                    val t = (SystemClock.uptimeMillis() - startMs) / 1000f
-                    chips.forEachIndexed { i, (_, tv) -> tv.translationY = sin(t * 1.6f + i * 0.9f) * 3f * d }
-                }
-                invalidate()
-            }
+            addUpdateListener { invalidate() }
             start()
         }
     }
 
-    private fun initStars(w: Int, h: Int) {
-        val n = ((w * h) / (2600f * d * d)).toInt().coerceIn(260, 620)
-        val r = Random(7)
-        starX = FloatArray(n) { r.nextFloat() * w }
-        starY = FloatArray(n) { r.nextFloat() * (h + 120 * d) }
-        // 80% juda tez (yashin), 20% sekinroq - chuqurlik hissi
-        starSpeed = FloatArray(n) {
-            if (r.nextFloat() < 0.8f) (900f + r.nextFloat() * 2000f) * d else (160f + r.nextFloat() * 600f) * d
-        }
-        starSize = FloatArray(n) { (0.6f + r.nextFloat() * 1.4f) * d }
-        starPhase = FloatArray(n) { r.nextFloat() * 6.28f }
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        if (w > 0 && h > 0) initStars(w, h)
-    }
-
     override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)   // fon; bolalar (tugmalar) shundan keyin chiziladi - yulduzlar tugmalar ORQASIDA
+        super.onDraw(canvas)   // asosiy fon (oq/qora); tugmalar bundan keyin chiziladi
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
 
-        if (starX.isNotEmpty() && starsA > 0.01f) {
+        if (bgA > 0.01f) {
             val t = (SystemClock.uptimeMillis() - startMs) / 1000f
-            val span = height + 120 * d
-            val base = if (night) Color.WHITE else Color.parseColor("#2A3350")
-            val rgb = base and 0x00FFFFFF
-            for (i in starX.indices) {
-                val y = ((starY[i] + starSpeed[i] * t) % span) - 60 * d
-                val tw = 0.7f + 0.3f * sin(t * 6f + starPhase[i])
-                val fast = starSpeed[i] / maxSpeed
-                val a = (255 * starsA * tw * (0.3f + 0.7f * fast)).toInt().coerceIn(0, 255)
-                starPaint.color = rgb or (a shl 24)
-                starPaint.strokeWidth = starSize[i]
-                val len = starSpeed[i] * 0.045f      // tez yulduzlar uzun iz qoldiradi
-                canvas.drawLine(starX[i], y - len, starX[i], y, starPaint)
-                if (starSize[i] > 1.7f * d) {
-                    glowPaint.color = rgb or ((a / 5) shl 24)
-                    canvas.drawCircle(starX[i], y, starSize[i] * 2.6f, glowPaint)
-                }
+            val k = if (night) 1f else 0.9f
+            for (b in blobs) {
+                val cx = w * (b.fx + b.ax * sin(t * b.sp + b.ph))
+                val cy = h * (b.fy + b.ay * cos(t * b.sp * 0.8f + b.ph * 1.3f))
+                val r = w * b.r * (1f + 0.06f * sin(t * b.sp * 1.7f + b.ph))
+                val a = b.a * fireStrength * k * bgA * (0.88f + 0.12f * sin(t * b.sp * 1.3f + b.ph * 2f))
+                blobPaint.alpha = (a * 255f).toInt().coerceIn(0, 255)
+                canvas.save()
+                canvas.translate(cx, cy)
+                canvas.scale(r, r)
+                canvas.drawCircle(0f, 0f, 1f, blobPaint)
+                canvas.restore()
             }
         }
 
@@ -276,78 +306,79 @@ class LangOverlay(
             val a = (dotA * 255).toInt().coerceIn(0, 255)
             dotPaint.alpha = a
             dotRim.alpha = (a * 0.6f).toInt()
-            canvas.drawCircle(origin[0], origin[1], dotR, dotPaint)
-            canvas.drawCircle(origin[0], origin[1], dotR, dotRim)
+            canvas.drawCircle(dotX(), dotY(), dotR, dotPaint)
+            canvas.drawCircle(dotX(), dotY(), dotR, dotRim)
         }
     }
 
+    // ===== OCHILISH: klaviatura nuqtaga sorilib yig'iladi =====
     private fun onOpenFrame(t: Float) {
-        // Klaviatura nuqtaga siqiladi: avval yon tomondan ingichkalashadi, keyin nuqta
-        val c = ph(t, 0f, 0.42f)
-        val p = 1f - c * c
-        applyRoot(p * p, p.pow(0.8f), 0f, p * 5f)
-        bgA = ph(t, 0f, 0.4f)
-        dotR = 7f * d
-        dotA = ease(ph(t, 0.28f, 0.45f))
-        starsA = ease(ph(t, 0.35f, 0.85f))
+        val c = easeInOut(ph(t, 0f, 0.7f))
+        val p = 1f - c
+        // Yon tomondan tezroq ingichkalashadi, vertikal sekinroq - tepaga "sorilgandek"
+        val sx = p * p
+        val sy = p
+        val maxR = min(blurTarget.width, blurTarget.height) / 2f
+        cornerR = ease(ph(t, 0f, 0.5f)) * maxR
+        applyRoot(sx, sy, p * 25f)
+        bgA = ease(ph(t, 0f, 0.3f))
+        dotA = ease(ph(t, 0.5f, 0.68f)) * (1f - ease(ph(t, 0.8f, 0.97f)))
         setBg()
         invalidate()
     }
 
     private fun animateIn() {
         startLoop()
-        // Tugmalar nuqta yo'qolgach, pastdan yulduzlar orasida suzib chiqadi
-        val rise = (area.height().takeIf { it > 0 } ?: height) * 0.55f + 60 * d
+        // Tugmalar qimirlamaydi: nuqta so'ngach faqat silliq paydo bo'ladi
         chips.forEachIndexed { i, (_, tv) ->
             tv.translationX = 0f
-            tv.translationY = rise + (i % 3) * 22 * d
-            tv.scaleX = 0.82f; tv.scaleY = 0.82f
+            tv.translationY = 0f
+            tv.scaleX = 0.92f; tv.scaleY = 0.92f
             tv.alpha = 0f
-            tv.animate().translationY(0f).scaleX(1f).scaleY(1f).alpha(1f)
-                .setStartDelay(340L + i * 55L).setDuration(620)
-                .setInterpolator(android.view.animation.PathInterpolator(0.16f, 0.84f, 0.3f, 1f))
-                .withEndAction { if (i == chips.lastIndex) entered = true }.start()
+            tv.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                .setStartDelay(660L + i * 45L).setDuration(450)
+                .setInterpolator(DecelerateInterpolator(1.6f)).start()
         }
         openAnim?.cancel()
         openAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 950
+            duration = 1050
             interpolator = LinearInterpolator()
             addUpdateListener { onOpenFrame(it.animatedValue as Float) }
             start()
         }
     }
 
+    // ===== YOPILISH: nuqta suyuqlikdek cho'zilib klaviaturaga aylanadi (sekin, silliq) =====
     private fun onCloseFrame(t: Float) {
-        starsA = 1f - ease(ph(t, 0f, 0.25f))
-        dotR = (7f + 7f * ease(ph(t, 0.18f, 0.42f))) * d      // nuqta biroz shishadi
-        dotA = 1f - ease(ph(t, 0.5f, 0.62f))
+        dotA = ease(ph(t, 0f, 0.12f)) * (1f - ease(ph(t, 0.42f, 0.62f)))
 
-        // Suyuqlik: avval vertikal cho'ziladi (pastga tortiladi), keyin kengayadi; yengil to'lqin bilan
-        val q = ph(t, 0.3f, 1f)
-        val sy = backOut(ph(q, 0f, 0.75f), 1.3f)
-        val sx = backOut(ph(q, 0.15f, 1f), 0.7f)
-        val pull = 1f - min(sy, 1f)
-        applyRoot(sx, sy, pull * pull * 42f * d, q * 8f)
+        val q = ph(t, 0.2f, 1f)
+        // Avval pastga cho'ziladi (sekin boshlanadi), keyin kengayadi; oxirida yengil suyuq to'lqin
+        val sy = backOut(easeInOut(ph(q, 0f, 0.8f)), 0.6f)
+        val sx = backOut(easeInOut(ph(q, 0.18f, 1f)), 0.45f)
+        val maxR = min(blurTarget.width, blurTarget.height) / 2f
+        cornerR = (1f - ease(ph(q, 0.3f, 1f))) * maxR   // burchaklar asta-sekin to'g'rilanadi
+        applyRoot(sx, sy, q * 12f)
 
-        bgA = 1f - ease(ph(t, 0.6f, 1f))
+        bgA = 1f - ease(ph(t, 0.78f, 1f))
         setBg()
         invalidate()
     }
 
-    /** Animatsiya bilan yopadi: tugmalar so'nadi, qora nuqta suyuqlikdek cho'zilib klaviaturaga aylanadi. */
+    /** Animatsiya bilan yopadi: tugmalar so'nadi, qora nuqta klaviaturaga aylanadi. */
     fun close(thenRun: (() -> Unit)? = null) {
         if (closing) return
         closing = true
         openAnim?.let { if (it.isRunning) it.end() }
         openAnim = null
-        chips.forEachIndexed { i, (_, tv) ->
+        chips.forEach { (_, tv) ->
             tv.animate().cancel()
-            tv.animate().translationY(tv.translationY - 90 * d).scaleX(0.9f).scaleY(0.9f).alpha(0f)
-                .setStartDelay(i * 20L).setDuration(240)
+            tv.animate().alpha(0f).scaleX(0.96f).scaleY(0.96f)
+                .setStartDelay(0).setDuration(220)
                 .setInterpolator(DecelerateInterpolator()).start()
         }
         closeAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1150
+            duration = 1700
             interpolator = LinearInterpolator()
             addUpdateListener { onCloseFrame(it.animatedValue as Float) }
             addListener(object : AnimatorListenerAdapter() {
@@ -367,7 +398,6 @@ class LangOverlay(
         finish()
     }
 
-    private var finished = false
     private fun finish() {
         if (finished) return
         finished = true
