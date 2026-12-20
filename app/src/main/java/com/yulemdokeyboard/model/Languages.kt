@@ -1,15 +1,16 @@
 package com.yulemdokeyboard.model
 
-/** Qo'shimcha tillar uchun klaviatura joylashuvlari: qoraqalpoq (lotin), ingliz, rus. */
+/** Qo'shimcha tillar uchun klaviatura joylashuvlari: qoraqalpoq (lotin), ingliz, rus, Yulemdo. */
 
 object Languages {
     const val UZ = "uz"
     const val KAA = "kaa"
     const val EN = "en"
     const val RU = "ru"
+    const val YUL = "yul"   // Yulemdo: ingliz alifbosi, tugmalar Yulemdo shriftida
 
     /** O'rnatilgan tillar. */
-    val builtin = listOf(UZ, KAA, EN, RU)
+    val builtin = listOf(UZ, KAA, EN, RU, YUL)
 
     /** Foydalanuvchi o'zi yaratgan tillar (id, nom). LayoutStorage.getCustomLanguages() to'ldiradi. */
     @Volatile
@@ -36,6 +37,7 @@ object Languages {
         KAA -> "Qaraqalpaqsha"
         EN -> "English"
         RU -> "Русский"
+        YUL -> "Yulemdo"
         else -> custom.firstOrNull { it.first == lang }?.second ?: lang
     }
 
@@ -45,6 +47,7 @@ object Languages {
         KAA -> "QARAQALPAQSHA"
         EN -> "ENGLISH"
         RU -> "РУССКИЙ"
+        YUL -> "YULEMDO"
         else -> custom.firstOrNull { it.first == lang }?.second?.uppercase() ?: ""
     }
 
@@ -90,6 +93,14 @@ fun karakalpakLayout(): KeyboardLayout = letterLayout(
 
 fun englishLayout(): KeyboardLayout = letterLayout(
     "English",
+    listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+    listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+    listOf("z", "x", "c", "v", "b", "n", "m")
+)
+
+/** Yulemdo: ingliz alifbosi (QWERTY). Harflar yulemdo.ttf shriftida chiziladi. */
+fun yulemdoLayout(): KeyboardLayout = letterLayout(
+    "Yulemdo",
     listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
     listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
     listOf("z", "x", "c", "v", "b", "n", "m")
