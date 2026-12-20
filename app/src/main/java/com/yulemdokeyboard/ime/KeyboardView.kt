@@ -287,7 +287,6 @@ class KeyboardView @JvmOverloads constructor(
         }
         canvas.drawRoundRect(rect, corner, corner, fillPaint)
         if (!isShiftActive) {
-            com.yulemdokeyboard.GlassDrawable.drawInset(canvas, rect, corner, dp, isNight(context), insetPaint, if (isPressed) 1.5f else 0.8f)
             borderPaint.color = keyBorderColor
             canvas.drawRoundRect(rect, corner, corner, borderPaint)
         }

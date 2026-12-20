@@ -265,7 +265,7 @@ class GlassBackground(private val night: Boolean) : Drawable() {
 }
 
 /**
- * Oq-qora shisha: yarim shaffof yuza, chetlari ichkariga qarab qoraytirilgan (inner shadow),
+ * Oq-qora shisha: yarim shaffof yuza, chetlari shaffof,
  * ustida ingichka yorug' chekka. solid = true bo'lsa pop-up uchun deyarli zich.
  */
 class GlassDrawable(
@@ -279,7 +279,6 @@ class GlassDrawable(
 ) : Drawable() {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dpx.coerceAtLeast(1f) }
-    private val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rect = RectF()
 
     companion object {
@@ -307,31 +306,38 @@ class GlassDrawable(
         val h = b.height().toFloat().coerceAtLeast(1f)
         rect.set(b.left + 0.5f, b.top + 0.5f, b.right - 0.5f, b.bottom - 0.5f)
 
+        // Shaffof "muzlagan oyna": orqa fon yuza orqali ko'rinib turadi, qoraytirish yo'q
         val top: Int
         val bottom: Int
         if (solid) {
-            top = if (night) Color.argb(0xF0, 0x1C, 0x1C, 0x1E) else Color.argb(0xF4, 0xFF, 0xFF, 0xFF)
-            bottom = if (night) Color.argb(0xF0, 0x0C, 0x0C, 0x0D) else Color.argb(0xF4, 0xEC, 0xEC, 0xEE)
+            top = if (night) Color.argb(0xD8, 0x24, 0x24, 0x26) else Color.argb(0xE6, 0xFF, 0xFF, 0xFF)
+            bottom = if (night) Color.argb(0xCC, 0x16, 0x16, 0x18) else Color.argb(0xD8, 0xF4, 0xF4, 0xF4)
         } else if (night) {
-            top = Ui.withAlpha(Color.WHITE, if (pressed) 0x38 else if (accent) 0x2A else 0x1A)
-            bottom = Ui.withAlpha(Color.WHITE, if (pressed) 0x1E else if (accent) 0x10 else 0x08)
+            top = Ui.withAlpha(Color.WHITE, if (pressed) 0x40 else if (accent) 0x30 else 0x22)
+            bottom = Ui.withAlpha(Color.WHITE, if (pressed) 0x26 else if (accent) 0x1A else 0x0E)
         } else {
-            top = Ui.withAlpha(Color.WHITE, if (pressed) 0xF0 else if (accent) 0xE0 else 0xC8)
-            bottom = Ui.withAlpha(Color.parseColor("#E6E6E6"), if (pressed) 0xD0 else if (accent) 0xB0 else 0x90)
+            top = Ui.withAlpha(Color.WHITE, if (pressed) 0xB0 else if (accent) 0x99 else 0x80)
+            bottom = Ui.withAlpha(Color.WHITE, if (pressed) 0x70 else if (accent) 0x5C else 0x3C)
         }
         fill.style = Paint.Style.FILL
         fill.shader = android.graphics.LinearGradient(0f, b.top.toFloat(), 0f, b.top + h, top, bottom, android.graphics.Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect, radius, radius, fill)
         fill.shader = null
 
-        drawInset(canvas, rect, radius, dpx, night, shade, if (solid) 1f else if (pressed) 0.7f else 0.35f)
-
         if (border) {
-            rim.color = when {
-                night -> Ui.withAlpha(Color.WHITE, if (accent) 0x80 else if (solid) 0x44 else 0x38)
-                else -> Ui.withAlpha(Color.BLACK, if (accent) 0x88 else 0x2E)
+            // Chekka: tepasi yorqin, pasti xira - shisha qirrasi yorug'lik tushganday
+            val c1: Int
+            val c2: Int
+            if (night) {
+                c1 = Ui.withAlpha(Color.WHITE, if (accent) 0xA0 else 0x70)
+                c2 = Ui.withAlpha(Color.WHITE, if (accent) 0x40 else 0x18)
+            } else {
+                c1 = Ui.withAlpha(Color.BLACK, if (accent) 0x70 else 0x30)
+                c2 = Ui.withAlpha(Color.BLACK, if (accent) 0x38 else 0x12)
             }
+            rim.shader = android.graphics.LinearGradient(0f, b.top.toFloat(), 0f, b.top + h, c1, c2, android.graphics.Shader.TileMode.CLAMP)
             canvas.drawRoundRect(rect, radius, radius, rim)
+            rim.shader = null
         }
     }
 
