@@ -104,7 +104,7 @@ class MainActivity : AppCompatActivity() {
             isFillViewport = true
             addView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        // Orqa fon tekis; burchakda matnsiz rejim tugmasi (quyosh / oy)
+        // Orqa fon: suyuq (liquid) animatsiya; burchakda matnsiz rejim tugmasi (quyosh / oy)
         val frame = FrameLayout(this).apply { background = Ui.appBackground(this@MainActivity) }
         frame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         frame.addView(

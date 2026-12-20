@@ -247,18 +247,21 @@ class GlassBackground(private val night: Boolean) : Drawable() {
         var shader: android.graphics.Shader? = null
     }
 
-    private val alpha = if (night) 0x55 else 0x4A
+    // Suyuq (liquid) fon: yorqin qizil / to'q sariq / amber dog'lar bir-biriga qo'shilib oqadi.
+    private val alpha = if (night) 0xB8 else 0x9A
     private val blobs = listOf(
-        Blob(Color.parseColor("#FF5A1F"), 0.22f, 0.78f, 0.20f, 0.10f, 0.62f, 0.45f, 0.00011f, 0.0f),   // olovrang
-        Blob(Color.parseColor("#FF8A00"), 0.78f, 0.70f, 0.18f, 0.12f, 0.58f, 0.40f, 0.00009f, 1.7f),   // to'q sariq
-        Blob(Color.parseColor("#FF3B14"), 0.50f, 0.98f, 0.26f, 0.08f, 0.55f, 0.50f, 0.00013f, 3.1f),   // olovrang
-        Blob(Color.parseColor("#FFB020"), 0.88f, 0.22f, 0.12f, 0.14f, 0.45f, 0.35f, 0.00008f, 4.4f)    // amber
+        Blob(Color.parseColor("#F2432F"), 0.25f, 0.30f, 0.30f, 0.22f, 0.70f, 0.55f, 0.00022f, 0.0f),   // qizil
+        Blob(Color.parseColor("#E8702A"), 0.80f, 0.45f, 0.28f, 0.24f, 0.66f, 0.50f, 0.00018f, 1.7f),   // to'q sariq
+        Blob(Color.parseColor("#FF3B14"), 0.50f, 0.85f, 0.34f, 0.18f, 0.64f, 0.60f, 0.00026f, 3.1f),   // olovrang
+        Blob(Color.parseColor("#E39B2C"), 0.20f, 0.75f, 0.26f, 0.22f, 0.52f, 0.45f, 0.00016f, 4.4f),   // amber
+        Blob(Color.parseColor("#D9381E"), 0.85f, 0.10f, 0.22f, 0.20f, 0.50f, 0.50f, 0.00020f, 2.3f),   // to'q qizil
+        Blob(Color.parseColor("#FFB020"), 0.55f, 0.20f, 0.30f, 0.26f, 0.42f, 0.40f, 0.00030f, 5.2f)    // sariq
     )
 
     private fun shaderFor(bl: Blob): android.graphics.Shader = bl.shader ?: android.graphics.RadialGradient(
         0f, 0f, 1f,
-        intArrayOf(Ui.withAlpha(bl.color, alpha), Ui.withAlpha(bl.color, alpha / 2), Ui.withAlpha(bl.color, 0)),
-        floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP
+        intArrayOf(Ui.withAlpha(bl.color, alpha), Ui.withAlpha(bl.color, (alpha * 0.7f).toInt()), Ui.withAlpha(bl.color, 0)),
+        floatArrayOf(0f, 0.5f, 1f), android.graphics.Shader.TileMode.CLAMP
     ).also { bl.shader = it }
 
     override fun draw(canvas: Canvas) {
@@ -268,16 +271,16 @@ class GlassBackground(private val night: Boolean) : Drawable() {
         val big = maxOf(b.width(), b.height()).toFloat()
         for (bl in blobs) {
             val ang = t * bl.speed * 6.2832f + bl.phase
-            val cx = b.left + b.width() * (bl.x + bl.ax * kotlin.math.sin(ang))
-            val cy = b.top + b.height() * (bl.y + bl.ay * kotlin.math.cos(ang * 0.77f))
-            // Suyuqdek: cho'zilish va burilish sekin o'zgaradi
-            val breathe = 1f + 0.12f * kotlin.math.sin(ang * 1.9f)
+            // Ikki xil chastotali harakat -> oqim "to'lqinsimon" va bashoratsiz
+            val cx = b.left + b.width() * (bl.x + bl.ax * (kotlin.math.sin(ang) + 0.35f * kotlin.math.sin(ang * 2.3f + 0.8f)) * 0.75f)
+            val cy = b.top + b.height() * (bl.y + bl.ay * (kotlin.math.cos(ang * 0.77f) + 0.35f * kotlin.math.cos(ang * 1.9f + 1.4f)) * 0.75f)
+            val breathe = 1f + 0.16f * kotlin.math.sin(ang * 1.9f)
             val rx = big * bl.size * breathe
-            val ry = rx * (1f - bl.stretch * 0.5f * (1f + kotlin.math.sin(ang * 1.3f + 1f)) * 0.5f)
+            val ry = rx * (1f - bl.stretch * 0.6f * (1f + kotlin.math.sin(ang * 1.3f + 1f)) * 0.5f)
             canvas.save()
             canvas.translate(cx, cy)
             canvas.rotate(Math.toDegrees((ang * 0.6f).toDouble()).toFloat() % 360f)
-            canvas.scale(rx, ry.coerceAtLeast(rx * 0.35f))
+            canvas.scale(rx, ry.coerceAtLeast(rx * 0.3f))
             paint.shader = shaderFor(bl)
             canvas.drawCircle(0f, 0f, 1f, paint)
             canvas.restore()

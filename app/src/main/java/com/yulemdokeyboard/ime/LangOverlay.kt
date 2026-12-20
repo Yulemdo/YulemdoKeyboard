@@ -15,7 +15,9 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.SystemClock
+import android.graphics.RenderEffect
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -34,7 +36,7 @@ import kotlin.math.sin
  * Globus tugmasi bosib turilganda chiqadigan til tanlash oynasi.
  *  - Klaviatura YO'Q BO'LMAYDI: joyida turadi (faqat yengil xiralashadi).
  *  - Pop-up panel klaviaturaning TEPASIDAN tushib chiqadi: kunduzi oddiy oq, tunda qora, sodda va minimal.
- *  - Panel orqasidagi fonda (klaviatura ustida) kuchli, tez harakatlanuvchi olovrang gradient animatsiyasi.
+ *  - Panel ostidagi klaviatura blur bo'ladi va yengil xiralashadi (animatsiyasiz).
  *  - Tugmalar qimirlamaydi, faqat panel bilan birga paydo bo'ladi/yo'qoladi.
  *  - Barmoq ko'tarilganda OYNA YOPILMAYDI: tilni bosib tanlanadi, bo'sh joyga bosilsa panel yuqoriga yig'ilib yopiladi.
  *
@@ -45,7 +47,7 @@ class LangOverlay(
     private val night: Boolean,
     private val langs: List<String>,
     private val current: String,
-    @Suppress("unused") private val blurTarget: View,
+    private val blurTarget: View,
     private val onPick: (String) -> Unit,
     private val onClosed: () -> Unit
 ) : FrameLayout(context) {
@@ -80,43 +82,10 @@ class LangOverlay(
     private val cornerBottom = 26f * d
     private val shadowH = 16f * d
 
-    // ===== Rang va gradient sozlamalari =====
-    /** Olovrang kuchi (1 = standart ~20%). */
-    private val fireStrength = 0.85f      // panel orqasidagi fon animatsiyasi kuchi
-    private val redColor = Color.parseColor("#FF3B30")
-    private val yellowColor = Color.parseColor("#FFC93C")
+    // ===== Rang sozlamalari =====
     private val bgBase = if (night) Color.parseColor("#000000") else Color.parseColor("#FFFFFF")
+    private val blurMaxPx = 22f * d       // klaviatura blur radiusi (Android 12+)
 
-    // c: 0 = qizil, 1 = sariq
-    private class Blob(
-        val fx: Float, val fy: Float, val r: Float, val a: Float,
-        val ax: Float, val ay: Float, val sp: Float, val ph: Float, val c: Int
-    )
-
-    // Panel orqasidagi (klaviatura ustidagi) fon uchun: katta amplituda va tez harakat
-    private val blobs = listOf(
-        Blob(0.10f, 0.20f, 0.60f, 0.85f, 0.38f, 0.30f, 2.6f, 0.0f, 0),
-        Blob(0.90f, 0.25f, 0.55f, 0.80f, 0.36f, 0.32f, 2.2f, 1.7f, 1),
-        Blob(0.15f, 0.85f, 0.55f, 0.80f, 0.40f, 0.28f, 2.0f, 3.1f, 1),
-        Blob(0.85f, 0.80f, 0.60f, 0.85f, 0.38f, 0.30f, 2.4f, 4.4f, 0),
-        Blob(0.45f, 0.50f, 0.40f, 0.70f, 0.45f, 0.38f, 3.0f, 2.3f, 1),
-        Blob(0.60f, 0.40f, 0.38f, 0.65f, 0.42f, 0.40f, 2.8f, 5.2f, 0)
-    )
-
-    /** Keskin to'lqin: oddiy sinusdan tezroq burilib, "chaqqon" harakat beradi. */
-    private fun wave(x: Float): Float = sin(x) + 0.4f * sin(2.3f * x + 1.1f)
-
-    private fun blobShaderFor(color: Int) = RadialGradient(
-        0f, 0f, 1f,
-        intArrayOf(
-            (color and 0x00FFFFFF) or (0xFF shl 24),
-            (color and 0x00FFFFFF) or (0xB0 shl 24),
-            (color and 0x00FFFFFF)
-        ),
-        floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
-    )
-    private val blobPaintRed = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = blobShaderFor(redColor) }
-    private val blobPaintYellow = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = blobShaderFor(yellowColor) }
     private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = bgBase }
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -134,8 +103,6 @@ class LangOverlay(
     private val panelRect = RectF()
     private val radii = floatArrayOf(0f, 0f, 0f, 0f, cornerBottom, cornerBottom, cornerBottom, cornerBottom)
 
-    private val startMs = SystemClock.uptimeMillis()
-    private var loop: ValueAnimator? = null
 
     private val fg = if (night) Color.WHITE else Color.BLACK
     private val chipStroke = if (night) Color.parseColor("#55FFFFFF") else Color.parseColor("#44000000")
@@ -238,6 +205,22 @@ class LangOverlay(
         setP(p)
     }
 
+    // ===== Klaviatura blur (Android 12+; eski versiyada faqat xiralashadi) =====
+    private fun applyBlur(v: Float) {
+        if (Build.VERSION.SDK_INT < 31) return
+        try {
+            val r = blurMaxPx * v
+            blurTarget.setRenderEffect(
+                if (r < 0.5f) null else RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP)
+            )
+        } catch (_: Throwable) { }
+    }
+
+    private fun clearBlur() {
+        if (Build.VERSION.SDK_INT < 31) return
+        try { blurTarget.setRenderEffect(null) } catch (_: Throwable) { }
+    }
+
     // ===== Yordamchilar =====
     private fun ph(t: Float, from: Float, to: Float): Float = ((t - from) / (to - from)).coerceIn(0f, 1f)
     private fun ease(x: Float): Float = x * x * (3f - 2f * x)
@@ -251,48 +234,21 @@ class LangOverlay(
             tv.translationY = off
             tv.alpha = ease(ph(v, from, (from + 0.35f).coerceAtMost(1f)))
         }
+        applyBlur(v)
         invalidate()
-    }
-
-    private fun startLoop() {
-        if (loop != null) return
-        loop = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1000
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
-            addUpdateListener { invalidate() }
-            start()
-        }
     }
 
     // ===== Chizish: xiralashgan fon, panel, harakatlanuvchi gradient =====
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
-        val h = height.toFloat()
         if (w <= 0f || panelH <= 0f || p <= 0.001f) return
 
-        // Orqa fon: klaviatura ustida qorayadi, ustida kuchli harakatlanuvchi olovrang animatsiya
-        val scrimA = (p * (if (night) 0xB0 else 0x80)).toInt().coerceIn(0, 255)
-        canvas.drawColor(scrimA shl 24)
+        // Klaviatura joyida qoladi: blur + yengil xiralashish (eski Androidda blur yo'q - xiralashish biroz kuchliroq)
+        val maxScrim = if (Build.VERSION.SDK_INT >= 31) (if (night) 0x40 else 0x28) else (if (night) 0x80 else 0x55)
+        canvas.drawColor((p * maxScrim).toInt().coerceIn(0, 255) shl 24)
 
-        val t = (SystemClock.uptimeMillis() - startMs) / 1000f
-        val base = min(w, h * 1.6f)
-        for (b in blobs) {
-            val cx = w * (b.fx + b.ax * wave(t * b.sp + b.ph))
-            val cy = h * (b.fy + b.ay * wave(t * b.sp * 0.85f + b.ph * 1.3f))
-            val r = base * b.r * (1f + 0.18f * wave(t * b.sp * 1.9f + b.ph))
-            val a = b.a * fireStrength * p
-            val bp = if (b.c == 0) blobPaintRed else blobPaintYellow
-            bp.alpha = (a * 255f).toInt().coerceIn(0, 255)
-            canvas.save()
-            canvas.translate(cx, cy)
-            canvas.scale(r, r)
-            canvas.drawCircle(0f, 0f, 1f, bp)
-            canvas.restore()
-        }
-
-        // Panel: oddiy tekis oq (kunduzi) / qora (tunda), minimal
+        // Panel: oddiy tekis oq (kunduzi) / qora (tunda)
         val off = -(panelH + shadowH) * (1f - p)
         val bottom = off + panelH
         panelRect.set(0f, off, w, bottom)
@@ -310,7 +266,6 @@ class LangOverlay(
 
     // ===== Animatsiyalar =====
     private fun animateIn() {
-        startLoop()
         anim?.cancel()
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 520
@@ -347,7 +302,7 @@ class LangOverlay(
     private fun finish() {
         if (finished) return
         finished = true
-        loop?.cancel(); loop = null
+        clearBlur()
         (parent as? ViewGroup)?.removeView(this)
         onClosed()
     }
