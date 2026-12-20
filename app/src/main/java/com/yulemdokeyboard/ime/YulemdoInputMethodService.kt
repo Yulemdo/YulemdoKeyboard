@@ -32,6 +32,7 @@ class YulemdoInputMethodService : InputMethodService() {
     private enum class Page { LETTERS, SYM1, SYM2 }
 
     private lateinit var root: LinearLayout
+    private lateinit var frame: FrameLayout   // root + til oynasi (overlay) shu yerda
     private lateinit var keyboardView: KeyboardView
     private lateinit var emojiPanel: EmojiPanel
     private lateinit var clipPanel: ClipboardPanel
@@ -92,9 +93,9 @@ class YulemdoInputMethodService : InputMethodService() {
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     private fun dismissPopups() {
-        try { langMenu?.dismiss() } catch (_: Exception) { }
+        try { langOverlay?.dismissNow() } catch (_: Exception) { }
         try { fontMenu?.dismiss() } catch (_: Exception) { }
-        langMenu = null
+        langOverlay = null
         fontMenu = null
         if (::keyboardView.isInitialized) { keyboardView.langMenuMove = null; keyboardView.langMenuRelease = null }
     }
@@ -176,7 +177,9 @@ class YulemdoInputMethodService : InputMethodService() {
         applySpaceLabel()
         showPage(Page.LETTERS)
         loadFont()
-        return root
+        frame = FrameLayout(this)
+        frame.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        return frame
     }
 
     // ===== Klaviatura tepasidagi panel: emoji, klaviatura almashtirish, nusxalanganlar, sozlamalar =====
@@ -447,145 +450,42 @@ class YulemdoInputMethodService : InputMethodService() {
         if (page == Page.LETTERS) showPage(Page.LETTERS)
     }
 
-    private var langMenu: PopupWindow? = null
+    private var langOverlay: LangOverlay? = null
 
     /**
-     * Globus tugmasi bosib turilganda: yoqilgan tillar ro'yxati globus ustida ochiladi.
-     * Barmoqni ko'tarmasdan ro'yxat bo'ylab surib, kerakli tilda qo'yib yuborsangiz - shu tilga o'tadi.
-     * Qo'yib yuborganda hech qaysi qatorga tushmasa, menyu ochiq qoladi va qatorni bosib tanlash mumkin.
+     * Globus tugmasi bosib turilganda: tillar klaviatura bo'ylab dumaloq tugmalar bo'lib yoyiladi,
+     * orqa fon blur bo'ladi. Barmoq ko'tarilganda oyna yopilmaydi - tilni bosib tanlanadi,
+     * bo'sh joyga bosilsa yopiladi.
      */
     private fun showLangMenu() {
-        try { langMenu?.dismiss() } catch (_: Exception) { }
-        if (keyboardView.windowToken == null) return
-        val d = resources.displayMetrics.density
+        langOverlay?.dismissNow()
+        if (!::frame.isInitialized || keyboardView.windowToken == null) return
         val night = KeyboardView.isNight(this)
-        val fg = if (night) Color.parseColor("#FFFFFF") else Color.parseColor("#000000")
-        val sub = if (night) Color.parseColor("#8C8C8C") else Color.parseColor("#6B6B6B")
-        val border = if (night) Color.parseColor("#44FFFFFF") else Color.parseColor("#33000000")
-        val selBg = if (night) Color.parseColor("#2A2A2A") else Color.parseColor("#EDEDED")
-        val hoverBg = fg
-        val pad = (6 * d).toInt()
-        val screenW = resources.displayMetrics.widthPixels
-        val screenH0 = resources.displayMetrics.heightPixels
-        val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val rowH = ((if (landscape) 38 else 46) * d).toInt()
-        val rowGap = (2 * d).toInt()
         val langList = LayoutStorage.getEnabledLanguages(this)
-        // Ekranga sig'masa (masalan gorizontal rejim) ro'yxat 2-3 ustunga bo'linadi
-        // Menyu butunlay globus tugmasidan tepada ochiladi (barmoq tagida qolmaydi)
-        val kvLoc = IntArray(2)
-        keyboardView.getLocationOnScreen(kvLoc)
-        val globeTop = (kvLoc[1] + (keyboardView.keyRectFor(SpecialCodes.LANG_SWITCH)?.top ?: (keyboardView.height / 2f))).toInt()
-        val availH = (globeTop - (20 * d).toInt()).coerceAtLeast((120 * d).toInt())
-        var cols = 1
-        while (cols < 3 && langList.size.let { (it + cols - 1) / cols } * (rowH + rowGap * 2) + pad * 2 > availH) cols++
-        val colW = minOf((210 * d).toInt(), (screenW - (16 * d).toInt() - pad * 2) / cols)
-        val menuW = colW * cols + pad * 2
-
-        val box = GridLayout(this).apply {
-            columnCount = cols
-            setPadding(pad, pad, pad, pad)
-            elevation = 8 * d
-            background = com.yulemdokeyboard.Ui.glassPopup(night, 16 * d, d)
-        }
-
-        class MenuRow(val tv: TextView, val active: Boolean, val muted: Boolean, val onClick: () -> Unit)
-        val rows = ArrayList<MenuRow>()
-
-        fun baseBg(active: Boolean) = GradientDrawable().apply {
-            cornerRadius = 10 * d
-            setColor(if (active) selBg else Color.TRANSPARENT)
-            if (active) setStroke((1.5f * d).toInt(), fg)
-        }
-
-        fun row(label: String, active: Boolean, muted: Boolean, onClick: () -> Unit) {
-            val tv = TextView(this).apply {
-                text = label
-                textSize = if (muted) 14f else 17f
-                typeface = if (active) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
-                setTextColor(if (muted) sub else fg)
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding((14 * d).toInt(), 0, (14 * d).toInt(), 0)
-                background = baseBg(active)
-                setOnClickListener { try { langMenu?.dismiss() } catch (_: Exception) { }; onClick() }
+        val ov = LangOverlay(
+            this, night, langList, lang, root,
+            onPick = { l -> switchTo(l) },
+            onClosed = {
+                langOverlay = null
+                if (::keyboardView.isInitialized) { keyboardView.langMenuMove = null; keyboardView.langMenuRelease = null }
             }
-            box.addView(tv, GridLayout.LayoutParams().apply {
-                width = colW
-                height = rowH
-                setMargins(0, rowGap, 0, rowGap)
-            })
-            rows.add(MenuRow(tv, active, muted, onClick))
-        }
-        langList.forEach { l ->
-            val name = Languages.nativeName(l) + if (Languages.badge(l).isNotEmpty()) "  " + Languages.badge(l) else ""
-            row(name, l == lang, false) { switchTo(l) }
-        }
-        box.measure(
-            View.MeasureSpec.makeMeasureSpec(menuW, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.UNSPECIFIED
         )
-        val h = box.measuredHeight
-        val screenH = resources.displayMetrics.heightPixels
-
-        // Menyu globus tugmasiga moslashadi: ekranda qanday joy bo'lsa, shunga qarab yuqoriga yoki pastga,
-        // va chapga yoki o'ngga tekislanadi - burchakka yoki tor ekranga tiqilib qolmaydi.
-        val loc = IntArray(2)
-        keyboardView.getLocationOnScreen(loc)
-        val keyRect = keyboardView.keyRectFor(SpecialCodes.LANG_SWITCH)
-        // Menyu globus tugmasi markaziga tekislanadi (ekran chetidan chiqmaydi)
-        val keyLeft = (loc[0] + (keyRect?.centerX() ?: 0f) - menuW / 2f).toInt()
-        val keyTop = (loc[1] + (keyRect?.top ?: (keyboardView.height / 2f))).toInt()
-        val keyBottom = (loc[1] + (keyRect?.bottom ?: (keyboardView.height / 2f))).toInt()
-        val margin = (6 * d).toInt()
-        val gap = (12 * d).toInt()
-        val (x, y0) = com.yulemdokeyboard.Ui.placePopup(keyLeft, keyTop, keyBottom, menuW, h, screenW, screenH, margin, gap)
-        val y = minOf(y0, keyTop - h - gap).coerceAtLeast(margin)
-
-        // Barmoq ustidagi qatorni ajratib ko'rsatish
-        fun rowAt(rx: Float, ry: Float): MenuRow? {
-            val p = IntArray(2)
-            for (r in rows) {
-                r.tv.getLocationOnScreen(p)
-                if (rx >= p[0] && rx <= p[0] + r.tv.width && ry >= p[1] && ry <= p[1] + r.tv.height) return r
-            }
-            return null
-        }
-        fun highlight(target: MenuRow?) {
-            rows.forEach { r ->
-                if (r === target) {
-                    r.tv.background = GradientDrawable().apply { cornerRadius = 10 * d; setColor(hoverBg) }
-                    r.tv.setTextColor(if (night) Color.BLACK else Color.WHITE)
-                } else {
-                    r.tv.background = baseBg(r.active)
-                    r.tv.setTextColor(if (r.muted) sub else fg)
-                }
-            }
-        }
-        var hovered = false
-        keyboardView.langMenuMove = { rx, ry -> val r = rowAt(rx, ry); if (r != null) hovered = true; highlight(r) }
-        keyboardView.langMenuRelease = { rx, ry ->
-            val target = if (hovered) rowAt(rx, ry) else null
-            if (target != null) {
-                try { langMenu?.dismiss() } catch (_: Exception) { }
-                target.onClick()
-            } else {
-                highlight(null)   // menyu ochiq qoladi - qatorni bosib tanlash mumkin
-            }
-        }
-        try {
-            langMenu = PopupWindow(box, menuW, h, false).apply {
-                isOutsideTouchable = true
-                isTouchable = true
-                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
-                animationStyle = 0
-                setOnDismissListener {
-                    if (::keyboardView.isInitialized) { keyboardView.langMenuMove = null; keyboardView.langMenuRelease = null }
-                }
-                showAtLocation(root, Gravity.NO_GRAVITY, x, y)
-            }
-            popIn(box, pivotYBottom = y < keyTop)
-        } catch (_: Exception) { langMenu = null }
+        // Globus tugmasi markazi va klaviatura maydoni (frame koordinatalarida)
+        val fl = IntArray(2); frame.getLocationOnScreen(fl)
+        val kl = IntArray(2); keyboardView.getLocationOnScreen(kl)
+        val rect = keyboardView.keyRectFor(SpecialCodes.LANG_SWITCH)
+        ov.origin = floatArrayOf(
+            (kl[0] - fl[0]) + (rect?.centerX() ?: (keyboardView.width / 2f)),
+            (kl[1] - fl[1]) + (rect?.centerY() ?: (keyboardView.height / 2f))
+        )
+        ov.area = android.graphics.Rect(
+            kl[0] - fl[0], kl[1] - fl[1],
+            kl[0] - fl[0] + keyboardView.width, kl[1] - fl[1] + keyboardView.height
+        )
+        langOverlay = ov
+        frame.addView(ov, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        keyboardView.langMenuMove = { rx, ry -> ov.hover(rx, ry) }
+        keyboardView.langMenuRelease = { _, _ -> ov.clearHover() }   // oyna ochiq qoladi
     }
 
     // ===== Emoji qidiruvi =====
