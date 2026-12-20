@@ -136,7 +136,7 @@ class YulemdoInputMethodService : InputMethodService() {
     // ===== Klaviatura tepasidagi panel: emoji, klaviatura almashtirish, nusxalanganlar, sozlamalar =====
     private fun buildToolbar(): View {
         val night = KeyboardView.isNight(this)
-        val iconColor = if (night) Color.parseColor("#F2F2F2") else Color.parseColor("#111111")
+        val iconColor = if (night) Color.parseColor("#FFFFFF") else Color.parseColor("#000000")
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -184,8 +184,12 @@ class YulemdoInputMethodService : InputMethodService() {
 
     private fun refreshFontIcon() {
         val night = KeyboardView.isNight(this)
-        val normal = if (night) Color.parseColor("#F2F2F2") else Color.parseColor("#111111")
-        fontIcon.color = if (fontStyle != null) Color.parseColor("#FFC107") else normal
+        val normal = if (night) Color.parseColor("#FFFFFF") else Color.parseColor("#000000")
+        fontIcon.color = normal
+        fontIcon.background = if (fontStyle != null) GradientDrawable().apply {
+            cornerRadius = 10 * resources.displayMetrics.density
+            setColor(if (night) Color.parseColor("#2A2A2A") else Color.parseColor("#E6E6E6"))
+        } else null
         fontIcon.invalidate()
     }
 
@@ -213,9 +217,9 @@ class YulemdoInputMethodService : InputMethodService() {
         try { fontMenu?.dismiss() } catch (_: Exception) { }
         val d = resources.displayMetrics.density
         val night = KeyboardView.isNight(this)
-        val fg = if (night) Color.parseColor("#F2F2F2") else Color.parseColor("#111111")
+        val fg = if (night) Color.parseColor("#FFFFFF") else Color.parseColor("#000000")
         val border = if (night) Color.parseColor("#44FFFFFF") else Color.parseColor("#33000000")
-        val selBg = if (night) Color.parseColor("#454548") else Color.parseColor("#E4E4E4")
+        val selBg = if (night) Color.parseColor("#2A2A2A") else Color.parseColor("#EDEDED")
         val screenW = resources.displayMetrics.widthPixels
         val menuW = minOf(screenW - (16 * d).toInt(), (340 * d).toInt())
         val pad = (6 * d).toInt()
@@ -260,7 +264,7 @@ class YulemdoInputMethodService : InputMethodService() {
             elevation = 8 * d
             background = GradientDrawable().apply {
                 cornerRadius = 16 * d
-                setColor(if (night) Color.parseColor("#2C2C2E") else Color.WHITE)
+                setColor(if (night) Color.parseColor("#111111") else Color.WHITE)
                 setStroke((1 * d).toInt(), border)
             }
             addView(grid)
@@ -364,11 +368,11 @@ class YulemdoInputMethodService : InputMethodService() {
         if (keyboardView.windowToken == null) return
         val d = resources.displayMetrics.density
         val night = KeyboardView.isNight(this)
-        val fg = if (night) Color.parseColor("#F2F2F2") else Color.parseColor("#111111")
-        val sub = if (night) Color.parseColor("#9AA0A6") else Color.parseColor("#5F6368")
+        val fg = if (night) Color.parseColor("#FFFFFF") else Color.parseColor("#000000")
+        val sub = if (night) Color.parseColor("#8C8C8C") else Color.parseColor("#6B6B6B")
         val border = if (night) Color.parseColor("#44FFFFFF") else Color.parseColor("#33000000")
-        val selBg = if (night) Color.parseColor("#454548") else Color.parseColor("#E4E4E4")
-        val hoverBg = Color.parseColor("#FFC107")
+        val selBg = if (night) Color.parseColor("#2A2A2A") else Color.parseColor("#EDEDED")
+        val hoverBg = fg
         val menuW = (230 * d).toInt()
         val pad = (6 * d).toInt()
         val screenW = resources.displayMetrics.widthPixels
@@ -379,7 +383,7 @@ class YulemdoInputMethodService : InputMethodService() {
             elevation = 8 * d
             background = GradientDrawable().apply {
                 cornerRadius = 16 * d
-                setColor(if (night) Color.parseColor("#2C2C2E") else Color.WHITE)
+                setColor(if (night) Color.parseColor("#111111") else Color.WHITE)
                 setStroke((1 * d).toInt(), border)
             }
         }
@@ -443,7 +447,7 @@ class YulemdoInputMethodService : InputMethodService() {
             rows.forEach { r ->
                 if (r === target) {
                     r.tv.background = GradientDrawable().apply { cornerRadius = 10 * d; setColor(hoverBg) }
-                    r.tv.setTextColor(Color.BLACK)
+                    r.tv.setTextColor(if (night) Color.BLACK else Color.WHITE)
                 } else {
                     r.tv.background = baseBg(r.active)
                     r.tv.setTextColor(if (r.muted) sub else fg)

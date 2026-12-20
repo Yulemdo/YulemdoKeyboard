@@ -131,7 +131,7 @@ class StepAnimView @JvmOverloads constructor(
         fill.color = trackColor
         roundRect(c, sx, sy, sx + sw, sy + sh, sh / 2f, fill)
         val knobX = sx + sh / 2f + (sw - sh) * (if (on) 1f else 0f)
-        fill.color = if (Ui.night) Color.WHITE else Color.parseColor("#FAFAFA")
+        fill.color = if (on) Ui.BG else Ui.TEXT_SECONDARY
         c.drawCircle(knobX, sy + sh / 2f, sh / 2f - 2f * dp, fill)
 
         // barmoq svitch ustiga kelib bosadi (0.15..0.4 oralig'ida)

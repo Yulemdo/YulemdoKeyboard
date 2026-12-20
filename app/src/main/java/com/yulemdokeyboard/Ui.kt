@@ -31,17 +31,14 @@ object Ui {
     var night: Boolean = true
         private set
 
-    // ===== Rang palitrasi (rejimga qarab) =====
-    val BG: Int get() = Color.parseColor(if (night) "#0F1012" else "#ECEEF1")
-    val TEXT_PRIMARY: Int get() = Color.parseColor(if (night) "#ECEDEF" else "#16181C")
-    val TEXT_SECONDARY: Int get() = Color.parseColor(if (night) "#9AA0A6" else "#5B6068")
-    val ACCENT: Int get() = Color.parseColor(if (night) "#FFB300" else "#C26A00")
+    // ===== Rang palitrasi: faqat oq va qora (rejimga qarab) =====
+    val BG: Int get() = Color.parseColor(if (night) "#000000" else "#FFFFFF")
+    val TEXT_PRIMARY: Int get() = Color.parseColor(if (night) "#FFFFFF" else "#000000")
+    val TEXT_SECONDARY: Int get() = Color.parseColor(if (night) "#8C8C8C" else "#6B6B6B")
+    val ACCENT: Int get() = TEXT_PRIMARY                // urg'u rangi yo'q: urg'u = to'liq oq / qora
     val FIRE_1: Int get() = ACCENT                      // eski nom (moslik uchun)
-    val RIM: Int get() = Color.parseColor(if (night) "#2EFFFFFF" else "#33000000")
+    val RIM: Int get() = Color.parseColor(if (night) "#40FFFFFF" else "#33000000")
     val GRID_LINE: Int get() = Color.parseColor(if (night) "#1AFFFFFF" else "#26000000")
-    private val GLASS_BODY: Int get() = Color.parseColor(if (night) "#1FFFFFFF" else "#B3FFFFFF")
-    private val GLASS_INNER: Int get() = Color.parseColor(if (night) "#70000000" else "#1A000000")
-    private val GLASS_INNER_PRESSED: Int get() = Color.parseColor(if (night) "#99000000" else "#2E000000")
 
     fun dp(ctx: Context, v: Int): Int = (v * ctx.resources.displayMetrics.density).toInt()
 
@@ -74,25 +71,22 @@ object Ui {
     fun appBackground(ctx: Context): Drawable = ColorDrawable(BG)
 
     /**
-     * Shisha uslubi: tashqi yengil yarim shaffof qobiq + ichkariga qoraytirilgan ichki qatlam.
-     * accent = true bo'lsa, chegara (ramka) urg'u rangida bo'ladi.
+     * Minimal uslub: tekis yuza va ingichka chiziq (ramka).
+     * accent = true bo'lsa, ramka to'liq oq / qora bo'ladi va yuza sal ajralib turadi.
      */
     fun glass(ctx: Context, radiusDp: Int = 18, accent: Boolean = false): Drawable {
         val r = dp(ctx, radiusDp).toFloat()
-        val inset = dp(ctx, 2)
-        fun layer(pressed: Boolean): Drawable {
-            val shell = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = r
-                setColor(if (accent) withAlpha(ACCENT, if (night) 38 else 46) else GLASS_BODY)
-                setStroke(dp(ctx, 1), if (accent) ACCENT else RIM)
-            }
-            val inner = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = (r - inset).coerceAtLeast(0f)
-                setColor(if (pressed) GLASS_INNER_PRESSED else GLASS_INNER)
-            }
-            return LayerDrawable(arrayOf(shell, inner)).apply { setLayerInset(1, inset, inset, inset, inset) }
+        fun layer(pressed: Boolean): Drawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = r
+            setColor(
+                when {
+                    pressed -> withAlpha(TEXT_PRIMARY, 0x26)
+                    accent -> withAlpha(TEXT_PRIMARY, 0x12)
+                    else -> Color.TRANSPARENT
+                }
+            )
+            setStroke(dp(ctx, 1), if (accent) TEXT_PRIMARY else RIM)
         }
         return StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), layer(true))
@@ -100,7 +94,7 @@ object Ui {
         }
     }
 
-    /** Asosiy (urg'uli) tugma - endi gradientsiz, urg'u ramkali shisha. */
+    /** Asosiy (urg'uli) tugma - to'liq oq / qora ramkali. */
     fun fire(ctx: Context, radiusDp: Int = 18): Drawable = glass(ctx, radiusDp, accent = true)
 
     fun button(ctx: Context, label: String, fire: Boolean): Button = Button(ctx).apply {

@@ -667,8 +667,8 @@ class LayoutEditorActivity : AppCompatActivity() {
                     // o'chirish rejimida chip qizg'ish ko'rinadi
                     background = GradientDrawable().apply {
                         cornerRadius = dp(10).toFloat()
-                        setColor(Color.parseColor("#55FF3D00"))
-                        setStroke(dp(1), Color.parseColor("#FF3D00"))
+                        setColor(Ui.withAlpha(Ui.TEXT_PRIMARY, 0x22))
+                        setStroke(dp(1), Ui.TEXT_PRIMARY)
                     }
                 }
                 setOnClickListener { v ->

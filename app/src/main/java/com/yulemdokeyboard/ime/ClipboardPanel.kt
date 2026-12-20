@@ -135,10 +135,10 @@ class ClipboardPanel(
     private var ready = false
 
     private val night = KeyboardView.isNight(context)
-    private val fg = if (night) Color.parseColor("#F2F2F2") else Color.parseColor("#111111")
-    private val sub = if (night) Color.parseColor("#9AA0A6") else Color.parseColor("#5F6368")
-    private val tileBg = if (night) Color.parseColor("#2A2A2C") else Color.WHITE
-    private val tileSelBg = if (night) Color.parseColor("#454548") else Color.parseColor("#E4E4E4")
+    private val fg = if (night) Color.parseColor("#FFFFFF") else Color.parseColor("#000000")
+    private val sub = if (night) Color.parseColor("#8C8C8C") else Color.parseColor("#6B6B6B")
+    private val tileBg = if (night) Color.parseColor("#111111") else Color.WHITE
+    private val tileSelBg = if (night) Color.parseColor("#2A2A2A") else Color.parseColor("#EDEDED")
     private val tileBorder = if (night) Color.parseColor("#44FFFFFF") else Color.parseColor("#33000000")
 
     private val tile = (66 * dp).toInt()
@@ -387,7 +387,7 @@ class ClipboardPanel(
             setPadding((3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt())
             background = GradientDrawable().apply {
                 cornerRadius = 14 * dp
-                setColor(if (night) Color.parseColor("#3A3A3C") else Color.WHITE)
+                setColor(if (night) Color.parseColor("#222222") else Color.WHITE)
                 setStroke((1 * dp).toInt(), tileBorder)
             }
         }

@@ -45,8 +45,8 @@ class EmojiPanel(
     private val handler = Handler(Looper.getMainLooper())
 
     private val night = KeyboardView.isNight(context)
-    private val iconColor = if (night) Color.parseColor("#F2F2F2") else Color.parseColor("#111111")
-    private val accent = Color.parseColor("#FFC107")
+    private val iconColor = if (night) Color.parseColor("#FFFFFF") else Color.parseColor("#000000")
+    private val accent = iconColor
 
     private val prefs = context.getSharedPreferences("yulemdo_emoji", Context.MODE_PRIVATE)
 
@@ -96,8 +96,8 @@ class EmojiPanel(
             gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
                 cornerRadius = 12 * dp
-                setColor(if (night) Color.parseColor("#2C2C2E") else Color.WHITE)
-                setStroke((1 * dp).toInt().coerceAtLeast(1), if (night) Color.parseColor("#3A3A3C") else Color.parseColor("#D3D6DA"))
+                setColor(if (night) Color.parseColor("#111111") else Color.WHITE)
+                setStroke((1 * dp).toInt().coerceAtLeast(1), if (night) Color.parseColor("#222222") else Color.parseColor("#D9D9D9"))
             }
             setPadding((6 * dp).toInt(), 0, (2 * dp).toInt(), 0)
             isClickable = true
@@ -145,7 +145,7 @@ class EmojiPanel(
             queryText.setTextColor(iconColor)
         } else {
             queryText.text = searchHint()
-            queryText.setTextColor(if (night) Color.parseColor("#8E8E93") else Color.parseColor("#8A8A8E"))
+            queryText.setTextColor(if (night) Color.parseColor("#8C8C8C") else Color.parseColor("#8A8A8A"))
         }
     }
 
@@ -192,7 +192,7 @@ class EmojiPanel(
                 text = noResults()
                 textSize = 14f
                 gravity = Gravity.CENTER_VERTICAL
-                setTextColor(if (night) Color.parseColor("#8E8E93") else Color.parseColor("#8A8A8E"))
+                setTextColor(if (night) Color.parseColor("#8C8C8C") else Color.parseColor("#8A8A8A"))
                 setPadding((16 * dp).toInt(), 0, 0, 0)
             }, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
             return
@@ -295,7 +295,7 @@ class EmojiPanel(
             v.color = if (sel) accent else iconColor
             v.background = if (sel) GradientDrawable().apply {
                 cornerRadius = 10 * dp
-                setColor(Color.parseColor("#26FFC107"))
+                setColor(if (night) Color.parseColor("#2AFFFFFF") else Color.parseColor("#1A000000"))
             } else null
             v.invalidate()
         }

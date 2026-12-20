@@ -63,15 +63,14 @@ class KeyboardView @JvmOverloads constructor(
     private val corner = 11f * dp
 
     // ===== Ranglar =====
-    private val fireStart = Color.parseColor("#FFFF3D00")
-    private val fireEnd = Color.parseColor("#FFFFC107")
     // Mavzuga qarab (oq / qora) o'zgaradigan ranglar - refreshTheme() to'ldiradi
     private var iconColor = Color.WHITE
     private var keyFillColor = 0
     private var specialFillColor = 0
     private var pressedFillColor = 0
     private var keyBorderColor = 0
-    private var accentColor = Color.parseColor("#FF6D00")
+    private var accentColor = Color.WHITE      // urg'u = oq (tunda) / qora (kunduzi)
+    private var onAccentColor = Color.BLACK    // urg'u ustidagi belgi rangi
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -133,23 +132,27 @@ class KeyboardView @JvmOverloads constructor(
         val night = isNight(context)
         setBackgroundColor(backgroundColorFor(context))
         if (night) {
-            keyFillColor = Color.parseColor("#2C2C2E")
-            specialFillColor = Color.parseColor("#1C1C1E")
-            pressedFillColor = Color.parseColor("#48484A")
-            keyBorderColor = Color.parseColor("#3A3A3C")
+            keyFillColor = Color.parseColor("#121212")
+            specialFillColor = Color.parseColor("#000000")
+            pressedFillColor = Color.parseColor("#2E2E2E")
+            keyBorderColor = Color.parseColor("#2E2E2E")
             textPaint.color = Color.parseColor("#FFFFFF")
-            hintPaint.color = Color.parseColor("#8E8E93")
-            iconColor = Color.parseColor("#F2F2F7")
-            spacePaint.color = Color.parseColor("#AEAEB2")
+            hintPaint.color = Color.parseColor("#7A7A7A")
+            iconColor = Color.parseColor("#FFFFFF")
+            spacePaint.color = Color.parseColor("#8C8C8C")
+            accentColor = Color.WHITE
+            onAccentColor = Color.BLACK
         } else {
             keyFillColor = Color.WHITE
-            specialFillColor = Color.parseColor("#E3E5E8")
-            pressedFillColor = Color.parseColor("#C9CDD2")
-            keyBorderColor = Color.parseColor("#D3D6DA")
-            textPaint.color = Color.parseColor("#111111")
-            hintPaint.color = Color.parseColor("#8A8A8E")
-            iconColor = Color.parseColor("#2B2B2D")
-            spacePaint.color = Color.parseColor("#6B6B70")
+            specialFillColor = Color.parseColor("#FFFFFF")
+            pressedFillColor = Color.parseColor("#DCDCDC")
+            keyBorderColor = Color.parseColor("#D9D9D9")
+            textPaint.color = Color.parseColor("#000000")
+            hintPaint.color = Color.parseColor("#8A8A8A")
+            iconColor = Color.parseColor("#000000")
+            spacePaint.color = Color.parseColor("#6B6B6B")
+            accentColor = Color.BLACK
+            onAccentColor = Color.WHITE
         }
         iconStroke.color = iconColor
         iconFill.color = iconColor
@@ -167,7 +170,7 @@ class KeyboardView @JvmOverloads constructor(
                 Configuration.UI_MODE_NIGHT_YES
 
         fun backgroundColorFor(ctx: Context): Int =
-            if (isNight(ctx)) Color.parseColor("#101010") else Color.parseColor("#F2F3F5")
+            if (isNight(ctx)) Color.parseColor("#000000") else Color.parseColor("#FFFFFF")
     }
 
     // ===== Qat'iy balandlik =====
@@ -332,7 +335,8 @@ class KeyboardView @JvmOverloads constructor(
         c.drawText(spaceLabel, x, ty, spacePaint)
         if (badgeW > 0f) {
             x += labelW + gap
-            badgePaint.shader = LinearGradient(x, 0f, x + badgeW, 0f, fireStart, fireEnd, Shader.TileMode.CLAMP)
+            badgePaint.shader = null
+            badgePaint.color = textPaint.color
             val by = rect.centerY() - (badgePaint.descent() + badgePaint.ascent()) / 2f
             c.drawText(spaceBadge, x, by, badgePaint)
         }
@@ -362,7 +366,7 @@ class KeyboardView @JvmOverloads constructor(
             lineTo(cx - s, cy + 0.1f * s)
             close()
         }
-        if (active) c.drawPath(p, iconFill.apply { color = Color.WHITE })
+        if (active) c.drawPath(p, iconFill.apply { color = onAccentColor })
         else {
             iconFill.color = iconColor
             c.drawPath(p, iconStroke)
@@ -481,8 +485,8 @@ class KeyboardView @JvmOverloads constructor(
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 14f * dp
-                setColor(if (isNight(context)) Color.parseColor("#3A3A3C") else Color.WHITE)
-                setStroke((1f * dp).toInt(), if (isNight(context)) Color.parseColor("#55FFFFFF") else Color.parseColor("#D3D6DA"))
+                setColor(if (isNight(context)) Color.parseColor("#222222") else Color.WHITE)
+                setStroke((1f * dp).toInt(), if (isNight(context)) Color.parseColor("#55FFFFFF") else Color.parseColor("#D9D9D9"))
             }
             elevation = 6f * dp
         }
@@ -527,8 +531,8 @@ class KeyboardView @JvmOverloads constructor(
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = 16f * dp
-                    setColor(if (night) Color.parseColor("#2C2C2E") else Color.WHITE)
-                    setStroke((1f * dp).toInt(), if (night) Color.parseColor("#55FFFFFF") else Color.parseColor("#D3D6DA"))
+                    setColor(if (night) Color.parseColor("#111111") else Color.WHITE)
+                    setStroke((1f * dp).toInt(), if (night) Color.parseColor("#55FFFFFF") else Color.parseColor("#D9D9D9"))
                 }
                 elevation = 8f * dp
             }
@@ -537,11 +541,12 @@ class KeyboardView @JvmOverloads constructor(
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
                 if (highlighted) {
-                    setTextColor(Color.WHITE)
+                    setTextColor(onAccentColor)
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
-                    background = GradientDrawable(
-                        GradientDrawable.Orientation.TL_BR, intArrayOf(fireStart, fireEnd)
-                    ).apply { cornerRadius = 12f * dp }
+                    background = GradientDrawable().apply {
+                        setColor(accentColor)
+                        cornerRadius = 12f * dp
+                    }
                 } else {
                     setTextColor(textPaint.color)
                 }
