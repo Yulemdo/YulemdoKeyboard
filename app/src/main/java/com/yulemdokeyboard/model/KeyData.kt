@@ -45,16 +45,16 @@ private const val TUTUQ = "\u02BC"
 fun defaultUzbekLayout(): KeyboardLayout {
     val keys = mutableListOf<KeyData>()
 
-    // W yo'q (QERTY). Har ikki qator 10 tadan -> tugmalar boshqa tillardagi (ingliz va h.k.) kenglikda.
-    // ğ - p yonida, ş - l yonida, ö va ç - pastki qator oxirida; tutuq belgisi (ʼ) pastki qatorda.
-    listOf("q", "e", "r", "t", "y", "u", "i", "o", "p", "ğ")
+    // W yo'q (QERTY). Ozarbayjon klaviaturasidan ilhomlangan joylashuv:
+    // ö, ğ - yuqori qator oxirida; ç, ş - pastki harf qatori oxirida; tutuq belgisi (ʼ) pastki qatorda.
+    listOf("q", "e", "r", "t", "y", "u", "i", "o", "p", "ö", "ğ")
         .forEachIndexed { i, c -> keys.add(KeyData(c, c, row = 0, col = i)) }
 
-    listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "ş")
+    listOf("a", "s", "d", "f", "g", "h", "j", "k", "l")
         .forEachIndexed { i, c -> keys.add(KeyData(c, c, row = 1, col = i)) }
 
     keys.add(KeyData("", SpecialCodes.SHIFT, row = 2, col = 0, width = 1.3f, isSpecial = true))
-    listOf("z", "x", "c", "v", "b", "n", "m", "ö", "ç")
+    listOf("z", "x", "c", "v", "b", "n", "m", "ç", "ş")
         .forEachIndexed { i, c -> keys.add(KeyData(c, c, row = 2, col = i + 1)) }
     keys.add(KeyData("", SpecialCodes.BACKSPACE, row = 2, col = 10, width = 1.3f, isSpecial = true))
 
