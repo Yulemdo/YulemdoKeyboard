@@ -6,10 +6,12 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Outline
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -18,38 +20,33 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewOutlineProvider
-import android.view.animation.DecelerateInterpolator
+import android.view.animation.AccelerateInterpolator
 import android.view.animation.LinearInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.TextView
 import com.yulemdokeyboard.model.Languages
-import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.sin
 
 /**
  * Globus tugmasi bosib turilganda chiqadigan til tanlash oynasi.
- *  - OCHILISH: klaviatura yumaloqlanib, yon tomondan ingichkalashib, tepa-markazdagi qora nuqtaga
- *    "sorilgandek" yig'iladi (cho'ziluvchan, silliq).
- *  - Orqa fon: 80% rejimga qarab oq/qora, 20% olovrang - burchaklarda va ba'zi joylarda sekin
- *    harakatlanuvchi yumshoq (blur) gradient. Yulduzlar yo'q.
- *  - Til tugmalari qimirlamaydi: faqat silliq paydo bo'ladi va yo'qoladi.
- *  - YOPILISH: qora nuqta kattalashib, suyuqlik kabi pastga tortilib (avval cho'ziladi, keyin kengayadi),
- *    yumaloq burchaklari asta-sekin to'g'rilanib, klaviatura sifatida sekin qaytadi.
- *  - Barmoq ko'tarilganda OYNA YOPILMAYDI: tilni bosib tanlanadi, bo'sh joyga bosilsa yopiladi.
+ *  - Klaviatura YO'Q BO'LMAYDI: joyida turadi (faqat yengil xiralashadi).
+ *  - Qora (rejimga qarab oq) pop-up panel klaviaturaning TEPASIDAN silliq tushib chiqadi,
+ *    pastki burchaklari yumaloq. Panel ichida 80% qora/oq + 20% olovrang sekin harakatlanuvchi
+ *    yumshoq gradient (asosan burchaklarda), ustida til tugmalari.
+ *  - Tugmalar qimirlamaydi, faqat panel bilan birga paydo bo'ladi/yo'qoladi.
+ *  - Barmoq ko'tarilganda OYNA YOPILMAYDI: tilni bosib tanlanadi, bo'sh joyga bosilsa panel yuqoriga yig'ilib yopiladi.
  *
- * blurTarget - siqiladigan/cho'ziladigan klaviatura ildizi (root).
+ * blurTarget, origin, area - eski API bilan moslik uchun qoldirilgan (endi ishlatilmaydi).
  */
 class LangOverlay(
     context: Context,
     private val night: Boolean,
     private val langs: List<String>,
     private val current: String,
-    private val blurTarget: View,
+    @Suppress("unused") private val blurTarget: View,
     private val onPick: (String) -> Unit,
     private val onClosed: () -> Unit
 ) : FrameLayout(context) {
@@ -57,24 +54,24 @@ class LangOverlay(
     private val d = resources.displayMetrics.density
     private val chips = ArrayList<Pair<String, TextView>>()
 
-    /** Globus tugmasi markazi va klaviatura maydoni - shu overlay koordinatalarida. */
     var origin = floatArrayOf(0f, 0f)
     var area = Rect()
 
     private var closing = false
     private var finished = false
     private var hovered: TextView? = null
-    private var openAnim: ValueAnimator? = null
-    private var closeAnim: ValueAnimator? = null
+    private var anim: ValueAnimator? = null
+    private var p = 0f          // 0 = panel yashirin (tepada), 1 = to'liq tushgan
 
-    // Holatlar (0..1)
-    private var bgA = 0f        // orqa fon zichligi
-    private var dotA = 0f       // qora nuqta ko'rinishi
-    private val dotR = 7f * d   // nuqta radiusi
-    private var cornerR = 0f    // klaviatura ildizining burchak radiusi (animatsiya vaqtida)
+    // ===== Panel o'lchamlari =====
+    private var panelH = 0f
+    private val padTop = 16f * d
+    private val padBottom = 18f * d
+    private val cornerBottom = 26f * d
+    private val shadowH = 16f * d
 
-    // ===== Orqa fon sozlamalari =====
-    /** Olovrang kuchi (1 = standart ~20%). Ko'paytirsangiz - olovrang ko'proq. */
+    // ===== Rang va gradient sozlamalari =====
+    /** Olovrang kuchi (1 = standart ~20%). */
     private val fireStrength = 1f
     private val fireColor = Color.parseColor("#FF5A1F")
     private val bgBase = if (night) Color.parseColor("#050505") else Color.parseColor("#F7F7F9")
@@ -84,15 +81,13 @@ class LangOverlay(
         val ax: Float, val ay: Float, val sp: Float, val ph: Float
     )
 
-    // fx, fy - joylashuv (kenglik/balandlik ulushi), r - radius (kenglik ulushi), a - zichlik,
-    // ax, ay - siljish amplitudasi, sp - tezlik (rad/s), ph - boshlang'ich faza
     private val blobs = listOf(
-        Blob(0.02f, 0.06f, 0.55f, 0.62f, 0.07f, 0.10f, 0.50f, 0.0f),   // chap-tepa burchak
-        Blob(0.98f, 0.10f, 0.50f, 0.52f, 0.06f, 0.12f, 0.43f, 1.7f),   // o'ng-tepa burchak
-        Blob(0.03f, 0.96f, 0.50f, 0.52f, 0.08f, 0.09f, 0.38f, 3.1f),   // chap-past burchak
-        Blob(0.97f, 0.94f, 0.55f, 0.62f, 0.07f, 0.11f, 0.47f, 4.4f),   // o'ng-past burchak
-        Blob(0.36f, 0.55f, 0.26f, 0.26f, 0.14f, 0.16f, 0.33f, 2.3f),   // o'rtadagi yumshoq dog'
-        Blob(0.70f, 0.38f, 0.24f, 0.22f, 0.13f, 0.18f, 0.29f, 5.2f)    // o'rtadagi yumshoq dog'
+        Blob(0.02f, 0.06f, 0.55f, 0.62f, 0.07f, 0.10f, 0.50f, 0.0f),
+        Blob(0.98f, 0.10f, 0.50f, 0.52f, 0.06f, 0.12f, 0.43f, 1.7f),
+        Blob(0.03f, 0.96f, 0.50f, 0.52f, 0.08f, 0.09f, 0.38f, 3.1f),
+        Blob(0.97f, 0.94f, 0.55f, 0.62f, 0.07f, 0.11f, 0.47f, 4.4f),
+        Blob(0.36f, 0.55f, 0.26f, 0.26f, 0.14f, 0.16f, 0.33f, 2.3f),
+        Blob(0.70f, 0.38f, 0.24f, 0.22f, 0.13f, 0.18f, 0.29f, 5.2f)
     )
 
     private val blobShader = RadialGradient(
@@ -105,12 +100,22 @@ class LangOverlay(
         floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
     )
     private val blobPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = blobShader }
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.BLACK }
-    private val dotRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = bgBase }
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.2f * d
-        color = if (night) Color.parseColor("#88FFFFFF") else Color.parseColor("#55000000")
+        strokeWidth = 1f * d
+        color = if (night) Color.parseColor("#33FFFFFF") else Color.parseColor("#22000000")
     }
+    private val shadowPaint = Paint().apply {
+        shader = LinearGradient(
+            0f, 0f, 0f, shadowH,
+            if (night) Color.parseColor("#88000000") else Color.parseColor("#44000000"),
+            Color.TRANSPARENT, Shader.TileMode.CLAMP
+        )
+    }
+    private val panelPath = Path()
+    private val panelRect = RectF()
+    private val radii = floatArrayOf(0f, 0f, 0f, 0f, cornerBottom, cornerBottom, cornerBottom, cornerBottom)
 
     private val startMs = SystemClock.uptimeMillis()
     private var loop: ValueAnimator? = null
@@ -123,17 +128,9 @@ class LangOverlay(
     private val chipH = (46 * d).toInt()
     private val sideMargin = (16 * d).toInt()
 
-    // Klaviatura ildizi animatsiya vaqtida yumaloq burchakli bo'lishi uchun
-    private val roundOutline = object : ViewOutlineProvider() {
-        override fun getOutline(view: View, outline: Outline) {
-            outline.setRoundRect(0, 0, view.width, view.height, cornerR)
-        }
-    }
-
     init {
         isClickable = true
         setWillNotDraw(false)
-        setBackgroundColor(bgBase and 0x00FFFFFF)   // boshida shaffof
         langs.forEach { l ->
             val name = Languages.nativeName(l) + Languages.badge(l).let { if (it.isNotEmpty()) "  $it" else "" }
             val tv = TextView(context).apply {
@@ -152,7 +149,7 @@ class LangOverlay(
         }
         addOnLayoutChangeListener(object : OnLayoutChangeListener {
             override fun onLayoutChange(v: View?, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, oR: Int, ob: Int) {
-                if (r - l > 0 && chips.all { it.second.width > 0 }) {
+                if (r - l > 0 && panelH > 0f && chips.all { it.second.width > 0 }) {
                     removeOnLayoutChangeListener(this)
                     animateIn()
                 }
@@ -176,7 +173,7 @@ class LangOverlay(
         tv.setTextColor(if (hover) (if (night) Color.BLACK else Color.WHITE) else fg)
     }
 
-    // ===== Joylashtirish: tugmalar qatorlarga bo'linib, maydon markazida yoyiladi =====
+    // ===== Joylashtirish: tugmalar panel ichida, tepadan boshlab qatorlarga bo'linadi =====
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
@@ -207,9 +204,8 @@ class LangOverlay(
         if (cur.isNotEmpty()) rows.add(cur)
 
         val totalH = rows.size * chipH + (rows.size - 1).coerceAtLeast(0) * vGap
-        val areaTop = if (area.height() > 0) area.top else 0
-        val areaH = if (area.height() > 0) area.height() else (b - t)
-        var y = areaTop + ((areaH - totalH) / 2).coerceAtLeast(0)
+        panelH = min(padTop + totalH + padBottom, (b - t).toFloat())
+        var y = padTop.toInt()
         rows.forEach { row ->
             val rowW = row.sumOf { it.measuredWidth } + (row.size - 1) * hGap
             var x = (w - rowW) / 2
@@ -219,55 +215,22 @@ class LangOverlay(
             }
             y += chipH + vGap
         }
+        setP(p)
     }
 
     // ===== Yordamchilar =====
     private fun ph(t: Float, from: Float, to: Float): Float = ((t - from) / (to - from)).coerceIn(0f, 1f)
     private fun ease(x: Float): Float = x * x * (3f - 2f * x)
-    private fun easeInOut(x: Float): Float =
-        if (x < 0.5f) 4f * x * x * x else 1f - (-2f * x + 2f).pow(3) / 2f
-    private fun backOut(x: Float, c1: Float): Float {
-        val c3 = c1 + 1f
-        val y = x - 1f
-        return 1f + c3 * y * y * y + c1 * y * y
+
+    /** Panel holati: 0..1. Tugmalar panel bilan birga suriladi va silliq paydo bo'ladi. */
+    private fun setP(v: Float) {
+        p = v
+        val off = -(panelH + shadowH) * (1f - v)
+        val a = ease(ph(v, 0.3f, 1f))
+        chips.forEach { (_, tv) -> tv.translationY = off; tv.alpha = a }
+        invalidate()
     }
 
-    /** Nuqta joyi: klaviatura maydonining tepa-markazi. */
-    private fun dotX() = width / 2f
-    private fun dotY() = (if (area.height() > 0) area.top else 0) + 30f * d
-
-    private fun setBg() {
-        val a = (bgA * 255f).toInt().coerceIn(0, 255)
-        setBackgroundColor((bgBase and 0x00FFFFFF) or (a shl 24))
-    }
-
-    /** Klaviatura ildizini tepa-markazdagi nuqtaga qarab siqadi/cho'zadi. */
-    private fun applyRoot(sx: Float, sy: Float, alpha: Float) {
-        val v = blurTarget
-        if (v.outlineProvider !== roundOutline) {
-            v.outlineProvider = roundOutline
-            v.clipToOutline = true
-        }
-        v.pivotX = dotX()
-        v.pivotY = dotY()
-        val minX = if (v.width > 0) (2f * dotR / v.width) else 0.001f
-        val minY = if (v.height > 0) (2f * dotR / v.height) else 0.001f
-        v.scaleX = max(sx, minX)
-        v.scaleY = max(sy, minY)
-        v.translationY = 0f
-        v.alpha = alpha.coerceIn(0f, 1f)
-        v.invalidateOutline()
-    }
-
-    private fun resetRoot() {
-        val v = blurTarget
-        v.scaleX = 1f; v.scaleY = 1f; v.translationY = 0f; v.alpha = 1f
-        v.clipToOutline = false
-        v.outlineProvider = ViewOutlineProvider.BACKGROUND
-        v.invalidateOutline()
-    }
-
-    // ===== Chizish: harakatlanuvchi yumshoq gradient + nuqta =====
     private fun startLoop() {
         if (loop != null) return
         loop = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -279,108 +242,74 @@ class LangOverlay(
         }
     }
 
+    // ===== Chizish: xiralashgan fon, panel, harakatlanuvchi gradient =====
     override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)   // asosiy fon (oq/qora); tugmalar bundan keyin chiziladi
+        super.onDraw(canvas)
         val w = width.toFloat()
-        val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
+        if (w <= 0f || panelH <= 0f || p <= 0.001f) return
 
-        if (bgA > 0.01f) {
-            val t = (SystemClock.uptimeMillis() - startMs) / 1000f
-            val k = if (night) 1f else 0.9f
-            for (b in blobs) {
-                val cx = w * (b.fx + b.ax * sin(t * b.sp + b.ph))
-                val cy = h * (b.fy + b.ay * cos(t * b.sp * 0.8f + b.ph * 1.3f))
-                val r = w * b.r * (1f + 0.06f * sin(t * b.sp * 1.7f + b.ph))
-                val a = b.a * fireStrength * k * bgA * (0.88f + 0.12f * sin(t * b.sp * 1.3f + b.ph * 2f))
-                blobPaint.alpha = (a * 255f).toInt().coerceIn(0, 255)
-                canvas.save()
-                canvas.translate(cx, cy)
-                canvas.scale(r, r)
-                canvas.drawCircle(0f, 0f, 1f, blobPaint)
-                canvas.restore()
-            }
-        }
+        // Klaviatura joyida qoladi, faqat yengil xiralashadi
+        val scrimA = (p * (if (night) 0x66 else 0x40)).toInt().coerceIn(0, 255)
+        canvas.drawColor(scrimA shl 24)
 
-        if (dotA > 0.01f) {
-            val a = (dotA * 255).toInt().coerceIn(0, 255)
-            dotPaint.alpha = a
-            dotRim.alpha = (a * 0.6f).toInt()
-            canvas.drawCircle(dotX(), dotY(), dotR, dotPaint)
-            canvas.drawCircle(dotX(), dotY(), dotR, dotRim)
+        val off = -(panelH + shadowH) * (1f - p)
+        val bottom = off + panelH
+        panelRect.set(0f, off, w, bottom)
+        panelPath.reset()
+        panelPath.addRoundRect(panelRect, radii, Path.Direction.CW)
+
+        // Panel ostidagi yumshoq soya
+        canvas.save()
+        canvas.translate(0f, bottom)
+        canvas.drawRect(0f, 0f, w, shadowH, shadowPaint)
+        canvas.restore()
+
+        canvas.drawPath(panelPath, panelPaint)
+
+        // Harakatlanuvchi yumshoq olovrang gradient (panel ichida)
+        canvas.save()
+        canvas.clipPath(panelPath)
+        val t = (SystemClock.uptimeMillis() - startMs) / 1000f
+        val k = if (night) 1f else 0.9f
+        val base = min(w, panelH * 1.4f) * 0.95f
+        for (b in blobs) {
+            val cx = w * (b.fx + b.ax * sin(t * b.sp + b.ph))
+            val cy = off + panelH * (b.fy + b.ay * cos(t * b.sp * 0.8f + b.ph * 1.3f))
+            val r = base * b.r * 1.7f * (1f + 0.06f * sin(t * b.sp * 1.7f + b.ph))
+            val a = b.a * fireStrength * k * (0.88f + 0.12f * sin(t * b.sp * 1.3f + b.ph * 2f))
+            blobPaint.alpha = (a * 255f).toInt().coerceIn(0, 255)
+            canvas.save()
+            canvas.translate(cx, cy)
+            canvas.scale(r, r)
+            canvas.drawCircle(0f, 0f, 1f, blobPaint)
+            canvas.restore()
         }
+        canvas.restore()
+
+        canvas.drawPath(panelPath, rimPaint)
     }
 
-    // ===== OCHILISH: klaviatura nuqtaga sorilib yig'iladi =====
-    private fun onOpenFrame(t: Float) {
-        val c = easeInOut(ph(t, 0f, 0.7f))
-        val p = 1f - c
-        // Yon tomondan tezroq ingichkalashadi, vertikal sekinroq - tepaga "sorilgandek"
-        val sx = p * p
-        val sy = p
-        val maxR = min(blurTarget.width, blurTarget.height) / 2f
-        cornerR = ease(ph(t, 0f, 0.5f)) * maxR
-        applyRoot(sx, sy, p * 25f)
-        bgA = ease(ph(t, 0f, 0.3f))
-        dotA = ease(ph(t, 0.5f, 0.68f)) * (1f - ease(ph(t, 0.8f, 0.97f)))
-        setBg()
-        invalidate()
-    }
-
+    // ===== Animatsiyalar =====
     private fun animateIn() {
         startLoop()
-        // Tugmalar qimirlamaydi: nuqta so'ngach faqat silliq paydo bo'ladi
-        chips.forEachIndexed { i, (_, tv) ->
-            tv.translationX = 0f
-            tv.translationY = 0f
-            tv.scaleX = 0.92f; tv.scaleY = 0.92f
-            tv.alpha = 0f
-            tv.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                .setStartDelay(660L + i * 45L).setDuration(450)
-                .setInterpolator(DecelerateInterpolator(1.6f)).start()
-        }
-        openAnim?.cancel()
-        openAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1050
-            interpolator = LinearInterpolator()
-            addUpdateListener { onOpenFrame(it.animatedValue as Float) }
+        anim?.cancel()
+        anim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 450
+            interpolator = PathInterpolator(0.2f, 0.9f, 0.25f, 1f)   // yumshoq tushadi, oxirida sekinlashadi
+            addUpdateListener { setP(it.animatedValue as Float) }
             start()
         }
     }
 
-    // ===== YOPILISH: nuqta suyuqlikdek cho'zilib klaviaturaga aylanadi (sekin, silliq) =====
-    private fun onCloseFrame(t: Float) {
-        dotA = ease(ph(t, 0f, 0.12f)) * (1f - ease(ph(t, 0.42f, 0.62f)))
-
-        val q = ph(t, 0.2f, 1f)
-        // Avval pastga cho'ziladi (sekin boshlanadi), keyin kengayadi; oxirida yengil suyuq to'lqin
-        val sy = backOut(easeInOut(ph(q, 0f, 0.8f)), 0.6f)
-        val sx = backOut(easeInOut(ph(q, 0.18f, 1f)), 0.45f)
-        val maxR = min(blurTarget.width, blurTarget.height) / 2f
-        cornerR = (1f - ease(ph(q, 0.3f, 1f))) * maxR   // burchaklar asta-sekin to'g'rilanadi
-        applyRoot(sx, sy, q * 12f)
-
-        bgA = 1f - ease(ph(t, 0.78f, 1f))
-        setBg()
-        invalidate()
-    }
-
-    /** Animatsiya bilan yopadi: tugmalar so'nadi, qora nuqta klaviaturaga aylanadi. */
+    /** Panel yuqoriga silliq yig'ilib yopiladi; klaviatura o'zgarmaydi. */
     fun close(thenRun: (() -> Unit)? = null) {
         if (closing) return
         closing = true
-        openAnim?.let { if (it.isRunning) it.end() }
-        openAnim = null
-        chips.forEach { (_, tv) ->
-            tv.animate().cancel()
-            tv.animate().alpha(0f).scaleX(0.96f).scaleY(0.96f)
-                .setStartDelay(0).setDuration(220)
-                .setInterpolator(DecelerateInterpolator()).start()
-        }
-        closeAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1700
-            interpolator = LinearInterpolator()
-            addUpdateListener { onCloseFrame(it.animatedValue as Float) }
+        anim?.cancel()
+        anim = ValueAnimator.ofFloat(p, 0f).apply {
+            duration = 320
+            interpolator = AccelerateInterpolator(1.3f)
+            addUpdateListener { setP(it.animatedValue as Float) }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(a: Animator) { finish(); thenRun?.invoke() }
             })
@@ -391,10 +320,8 @@ class LangOverlay(
     /** Animatsiyasiz darhol yo'q qiladi (klaviatura qayta qurilganda, yopilganda). */
     fun dismissNow() {
         closing = true
-        openAnim?.cancel()
-        closeAnim?.removeAllListeners()
-        closeAnim?.cancel()
-        chips.forEach { it.second.animate().cancel() }
+        anim?.removeAllListeners()
+        anim?.cancel()
         finish()
     }
 
@@ -402,7 +329,6 @@ class LangOverlay(
         if (finished) return
         finished = true
         loop?.cancel(); loop = null
-        resetRoot()
         (parent as? ViewGroup)?.removeView(this)
         onClosed()
     }
@@ -413,7 +339,9 @@ class LangOverlay(
         getLocationOnScreen(loc)
         val x = rx - loc[0]; val y = ry - loc[1]
         for ((_, tv) in chips) {
-            if (x >= tv.left && x <= tv.right && y >= tv.top && y <= tv.bottom) return tv
+            val top = tv.top + tv.translationY
+            val bottom = tv.bottom + tv.translationY
+            if (x >= tv.left && x <= tv.right && y >= top && y <= bottom) return tv
         }
         return null
     }

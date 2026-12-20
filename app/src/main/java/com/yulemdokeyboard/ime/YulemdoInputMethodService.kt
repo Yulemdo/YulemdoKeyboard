@@ -97,6 +97,8 @@ class YulemdoInputMethodService : InputMethodService() {
         toolbarView?.let { tb ->
             tb.layoutParams?.let { it.height = ((if (land) 34 else 44) * d).toInt(); tb.layoutParams = it }
         }
+        val cs = toolCirclePx(land)
+        toolIcons.forEach { v -> v.layoutParams?.let { it.width = cs; it.height = cs; v.layoutParams = it } }
         keyboardView.onOrientationChanged()
         panelHeightPx = keyboardView.desiredHeight(5)
         if (::emojiPanel.isInitialized && !searchMode) setEmojiPanelHeight(panelHeightPx)
@@ -212,24 +214,39 @@ class YulemdoInputMethodService : InputMethodService() {
         }
     }
 
+    private val toolIcons = ArrayList<View>()
+    private fun toolCirclePx(land: Boolean) = ((if (land) 28 else 34) * resources.displayMetrics.density).toInt()
+    private fun circleBg(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+
+    /** Samsung uslubi: kichik dumaloq tugmalar (emoji, shrift, nusxalar, sozlamalar). */
     private fun buildToolbar(): View {
         val night = KeyboardView.isNight(this)
         val iconColor = if (night) Color.parseColor("#FFFFFF") else Color.parseColor("#000000")
+        val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val size = toolCirclePx(land)
+        toolIcons.clear()
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(KeyboardView.backgroundColorFor(this@YulemdoInputMethodService))
+            setBackgroundColor(KeyboardView.toolbarColorFor(this@YulemdoInputMethodService))
+        }
+        fun addCell(v: View) {
+            val cell = FrameLayout(this)
+            cell.addView(v, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+            toolIcons.add(v)
+            bar.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         }
         fun btn(type: IconView.Type, onClick: () -> Unit) {
             val v = IconView(this, type, iconColor).apply {
                 isClickable = true
+                background = circleBg(KeyboardView.circleColorFor(this@YulemdoInputMethodService))
                 setOnClickListener {
                     performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                     onClick()
                 }
             }
             pressFeedback(v)
-            bar.addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            addCell(v)
         }
         btn(IconView.Type.SMILE) { if (emojiPanel.visibility == View.VISIBLE) hideEmoji() else showEmoji() }
         // Shrift tugmasi: bosish - yoqish/o'chirish, bosib turish - shrift tanlash
@@ -246,7 +263,7 @@ class YulemdoInputMethodService : InputMethodService() {
             }
         }
         pressFeedback(fontIcon)
-        bar.addView(fontIcon, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        addCell(fontIcon)
         refreshFontIcon()
         btn(IconView.Type.CLIPBOARD) { if (clipPanel.visibility == View.VISIBLE) hideEmoji() else showClipboard() }
         btn(IconView.Type.GEAR) { openApp(MainActivity::class.java) }
@@ -266,10 +283,10 @@ class YulemdoInputMethodService : InputMethodService() {
         val night = KeyboardView.isNight(this)
         val normal = if (night) Color.parseColor("#FFFFFF") else Color.parseColor("#000000")
         fontIcon.color = normal
-        fontIcon.background = if (fontStyle != null) GradientDrawable().apply {
-            cornerRadius = 10 * resources.displayMetrics.density
-            setColor(if (night) Color.parseColor("#2A2A2A") else Color.parseColor("#E6E6E6"))
-        } else null
+        fontIcon.background = circleBg(
+            if (fontStyle != null) (if (night) Color.parseColor("#55555A") else Color.parseColor("#B4B7BF"))
+            else KeyboardView.circleColorFor(this)
+        )
         fontIcon.invalidate()
     }
 
@@ -409,7 +426,7 @@ class YulemdoInputMethodService : InputMethodService() {
         if (!::keyboardView.isInitialized) return
         val bg = KeyboardView.backgroundColorFor(this)
         root.setBackgroundColor(bg)
-        toolbarView?.setBackgroundColor(bg)
+        toolbarView?.setBackgroundColor(KeyboardView.toolbarColorFor(this))
         keyboardView.refreshTheme()
         keyboardView.invalidate()
         if (::emojiPanel.isInitialized) emojiPanel.setBackgroundColor(bg)

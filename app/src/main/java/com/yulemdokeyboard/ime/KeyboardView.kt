@@ -58,13 +58,15 @@ class KeyboardView @JvmOverloads constructor(
     // Gorizontal rejimda ekran past bo'ladi - tugmalar past qilinadi
     // Ekran aylanganda klaviatura qayta yaratilmaydi - o'lchamlar har safar joriy yo'nalishdan olinadi (silliq o'tish)
     private val landscape: Boolean get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    private val rowHeightPx: Float get() = (if (landscape) 31f else 50f) * dp
-    private val rowGapPx: Float get() = (if (landscape) 4f else 7f) * dp
-    private val colGapPx = 5f * dp
+    private val rowHeightPx: Float get() = (if (landscape) 31f else 43f) * dp
+    private val rowGapPx: Float get() = (if (landscape) 4f else 10f) * dp
+    private val colGapPx = 5.5f * dp
+    // Klaviatura balandligi doim 5 qatorga teng (harflar/belgilar almashganda sakramasligi uchun)
+    private val fixedRows = 5
     // Gorizontal rejimda klaviatura juda cho'zilib ketmasligi uchun kengligi cheklanadi va markazlanadi
     private var sidePad = 5f * dp
-    private val vertPad: Float get() = (if (landscape) 4f else 8f) * dp
-    private val corner = 11f * dp
+    private val vertPad: Float get() = (if (landscape) 4f else 6f) * dp
+    private val corner = 7f * dp
 
     // ===== Ranglar =====
     // Mavzuga qarab (oq / qora) o'zgaradigan ranglar - refreshTheme() to'ldiradi
@@ -156,25 +158,25 @@ class KeyboardView @JvmOverloads constructor(
         val night = isNight(context)
         setBackgroundColor(backgroundColorFor(context))
         if (night) {
-            keyFillColor = Color.parseColor("#121212")
-            specialFillColor = Color.parseColor("#000000")
-            pressedFillColor = Color.parseColor("#2E2E2E")
-            keyBorderColor = Color.parseColor("#2E2E2E")
+            keyFillColor = Color.parseColor("#3A3A3C")
+            specialFillColor = Color.parseColor("#19191A")
+            pressedFillColor = Color.parseColor("#5A5A5E")
+            keyBorderColor = 0
             textPaint.color = Color.parseColor("#FFFFFF")
-            hintPaint.color = Color.parseColor("#7A7A7A")
+            hintPaint.color = Color.parseColor("#9A9AA0")
             iconColor = Color.parseColor("#FFFFFF")
-            spacePaint.color = Color.parseColor("#8C8C8C")
+            spacePaint.color = Color.parseColor("#C9C9CE")
             accentColor = Color.WHITE
             onAccentColor = Color.BLACK
         } else {
             keyFillColor = Color.WHITE
-            specialFillColor = Color.parseColor("#FFFFFF")
-            pressedFillColor = Color.parseColor("#DCDCDC")
-            keyBorderColor = Color.parseColor("#D9D9D9")
+            specialFillColor = Color.parseColor("#CDCFD6")
+            pressedFillColor = Color.parseColor("#BFC2CA")
+            keyBorderColor = 0
             textPaint.color = Color.parseColor("#000000")
-            hintPaint.color = Color.parseColor("#8A8A8A")
+            hintPaint.color = Color.parseColor("#7A7A80")
             iconColor = Color.parseColor("#000000")
-            spacePaint.color = Color.parseColor("#6B6B6B")
+            spacePaint.color = Color.parseColor("#55555B")
             accentColor = Color.BLACK
             onAccentColor = Color.WHITE
         }
@@ -206,18 +208,20 @@ class KeyboardView @JvmOverloads constructor(
         fun isNight(ctx: Context): Boolean = com.yulemdokeyboard.Ui.isNightPref(ctx)
 
         fun backgroundColorFor(ctx: Context): Int =
-            if (isNight(ctx)) Color.parseColor("#000000") else Color.parseColor("#FFFFFF")
+            if (isNight(ctx)) Color.parseColor("#0B0B0C") else Color.parseColor("#E6E7EB")
+
+        /** Klaviatura tepasidagi panel (emoji, nusxalar, sozlamalar) foni. */
+        fun toolbarColorFor(ctx: Context): Int =
+            if (isNight(ctx)) Color.parseColor("#151517") else Color.parseColor("#E6E7EB")
+
+        /** Panel ikonkalarining dumaloq foni. */
+        fun circleColorFor(ctx: Context): Int =
+            if (isNight(ctx)) Color.parseColor("#2C2C2F") else Color.parseColor("#D5D7DD")
     }
 
     // ===== Qat'iy balandlik =====
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), desiredHeight(usedRowCount()))
-    }
-
-    /** Haqiqatda tugma turgan qatorlar soni (bo'sh qatorlar joy egallamaydi). */
-    private fun usedRowCount(): Int {
-        val n = layoutModel?.keys?.map { it.row }?.distinct()?.size ?: 4
-        return n.coerceAtLeast(1)
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), desiredHeight(fixedRows))
     }
 
     fun desiredHeight(rows: Int): Int =
@@ -237,6 +241,9 @@ class KeyboardView @JvmOverloads constructor(
 
         val byRow = model.keys.groupBy { it.row }
         val rowOrder = byRow.keys.sorted()
+        val rowsUsed = rowOrder.count { r -> (byRow[r]?.sumOf { it.width.toDouble() } ?: 0.0) > 0.0 }.coerceAtLeast(1)
+        val totalH = if (height > 0) height.toFloat() else desiredHeight(fixedRows).toFloat()
+        val rowH = ((totalH - vertPad * 2 - rowGapPx * (rowsUsed - 1)) / rowsUsed).coerceAtLeast(10f * dp)
         val availableFull = { n: Int -> width - sidePad * 2 - colGapPx * (n - 1).coerceAtLeast(0) }
         // Kam tugmali qatorlarda tugmalar ulkan bo'lib ketmasligi uchun kenglik chegarasi (oddiy 10 tugmali qator kengligi)
         val maxUnit = availableFull(10) / 10f * 1.15f
@@ -263,12 +270,12 @@ class KeyboardView @JvmOverloads constructor(
 
             val rowW = unit * units + colGapPx * (rowKeys.size - 1)
             var x = (width - rowW) / 2f
-            val y = vertPad + ri * (rowHeightPx + rowGapPx)
+            val y = vertPad + ri * (rowH + rowGapPx)
             ri++
 
             rowKeys.forEachIndexed { i, k ->
                 val w = unit * k.width
-                keyRects[k] = RectF(x, y, x + w, y + rowHeightPx)
+                keyRects[k] = RectF(x, y, x + w, y + rowH)
                 x += w + colGapPx
                 // Muqobil belgi (ё, ъ) yoki 1-qatordagi birinchi 10 ta harfga raqam ishorasi
                 if (!k.isSpecial && altKeys[k.code] != null) {
@@ -299,7 +306,7 @@ class KeyboardView @JvmOverloads constructor(
             else -> baseFill
         }
         canvas.drawRoundRect(rect, corner, corner, fillPaint)
-        if (!isShiftActive) {
+        if (!isShiftActive && Color.alpha(keyBorderColor) > 0) {
             borderPaint.color = keyBorderColor
             canvas.drawRoundRect(rect, corner, corner, borderPaint)
         }
@@ -343,8 +350,8 @@ class KeyboardView @JvmOverloads constructor(
     // ===== Space ustidagi til nomi =====
     private val spacePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.LEFT
-        letterSpacing = 0.16f
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        letterSpacing = 0f
+        typeface = android.graphics.Typeface.DEFAULT
     }
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.LEFT
@@ -356,16 +363,17 @@ class KeyboardView @JvmOverloads constructor(
 
     private fun drawSpaceLabel(c: Canvas, rect: RectF) {
         if (spaceLabel.isEmpty()) return
+        val label = spaceLabel.lowercase().replaceFirstChar { it.uppercase() }
         val gap = 7f * dp
         val maxW = rect.width() - 14f * dp
-        var size = 11f * sp
+        var size = 13f * sp
         var labelW: Float
         var badgeW: Float
         var total: Float
         do {
             spacePaint.textSize = size
             badgePaint.textSize = size * 0.9f
-            labelW = spacePaint.measureText(spaceLabel)
+            labelW = spacePaint.measureText(label)
             badgeW = if (spaceBadge.isNotEmpty()) badgePaint.measureText(spaceBadge) else 0f
             total = labelW + if (badgeW > 0f) gap + badgeW else 0f
             size -= 0.5f * sp
@@ -373,7 +381,7 @@ class KeyboardView @JvmOverloads constructor(
 
         var x = rect.centerX() - total / 2f
         val ty = rect.centerY() - (spacePaint.descent() + spacePaint.ascent()) / 2f
-        c.drawText(spaceLabel, x, ty, spacePaint)
+        c.drawText(label, x, ty, spacePaint)
         if (badgeW > 0f) {
             x += labelW + gap
             badgePaint.shader = null
