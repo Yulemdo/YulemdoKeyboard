@@ -125,6 +125,7 @@ class EmojiPanel(
         "ru" -> "Поиск эмодзи"
         "en" -> "Search emoji"
         "kaa" -> "Emoji izlew"
+        "uz2" -> "Emoji qidirish"
         else -> "Emoji qidiriş"
     }
 
@@ -132,6 +133,7 @@ class EmojiPanel(
         "ru" -> "Ничего не найдено"
         "en" -> "Nothing found"
         "kaa" -> "Eshteńe tabılmadı"
+        "uz2" -> "Hech narsa topilmadi"
         else -> "Heç narsa topilmadi"
     }
 

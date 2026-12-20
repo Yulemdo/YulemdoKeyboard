@@ -3,13 +3,14 @@ package com.yulemdokeyboard.model
 /** Qo'shimcha tillar uchun klaviatura joylashuvlari: qoraqalpoq (lotin), ingliz, rus. */
 
 object Languages {
-    const val UZ = "uz"
+    const val UZ = "uz"      // Oʻzbekcha V3 (yangi alifbo: ö ğ ş ç)
+    const val UZ2 = "uz2"    // Oʻzbekcha V2 (eski lotin: oʻ gʻ sh ch)
     const val KAA = "kaa"
     const val EN = "en"
     const val RU = "ru"
 
     /** O'rnatilgan tillar. */
-    val builtin = listOf(UZ, KAA, EN, RU)
+    val builtin = listOf(UZ, UZ2, KAA, EN, RU)
 
     /** Foydalanuvchi o'zi yaratgan tillar (id, nom). LayoutStorage.getCustomLanguages() to'ldiradi. */
     @Volatile
@@ -33,6 +34,7 @@ object Languages {
     /** Til ro'yxatida va sozlamalarda ko'rinadigan nom. */
     fun nativeName(lang: String): String = when (lang) {
         UZ -> "Özbekça"
+        UZ2 -> "O\u02BBzbekcha"
         KAA -> "Qaraqalpaqsha"
         EN -> "English"
         RU -> "Русский"
@@ -42,13 +44,14 @@ object Languages {
     /** Space tugmasida ko'rinadigan nom (yangi alifbo bo'yicha: Özbekça). */
     fun spaceLabel(lang: String): String = when (lang) {
         UZ -> "ÖZBEKÇA"
+        UZ2 -> "O\u02BBZBEKCHA"
         KAA -> "QARAQALPAQSHA"
         EN -> "ENGLISH"
         RU -> "РУССКИЙ"
         else -> custom.firstOrNull { it.first == lang }?.second?.uppercase() ?: ""
     }
 
-    fun badge(lang: String): String = if (lang == UZ) "V3" else ""
+    fun badge(lang: String): String = when (lang) { UZ -> "V3"; UZ2 -> "V2"; else -> "" }
 }
 
 private fun letterLayout(
@@ -79,6 +82,14 @@ private fun letterLayout(
 
     return KeyboardLayout(name = name, rows = 4, cols = r0.size, keys = keys)
 }
+
+/** Oʻzbek eski lotin alifbosi (V2): oʻ, gʻ alohida tugma; sh, ch ikki harf bo'lib yoziladi. */
+fun uzbekV2Layout(): KeyboardLayout = letterLayout(
+    "O\u02BBzbekcha (V2)",
+    listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+    listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+    listOf("z", "x", "c", "v", "b", "n", "m", "o\u02BB", "g\u02BB", "\u02BC")
+)
 
 /** Qoraqalpoq lotin alifbosi: á ǵ í ń ó ú harflari bilan. */
 fun karakalpakLayout(): KeyboardLayout = letterLayout(

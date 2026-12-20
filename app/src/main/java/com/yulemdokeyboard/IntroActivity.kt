@@ -99,6 +99,7 @@ class IntroActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         content.addView(languageButton("Özbekça", "V3", "Tilingizni tanlang", AppStrings.UZ, "uz"))
+        content.addView(languageButton("O\u02BBzbekcha", "V2", "Tilingizni tanlang", AppStrings.UZ2, "uz2"))
         content.addView(languageButton("Русский", "", "Выберите свой язык", AppStrings.RU, "ru"))
         content.addView(languageButton("English", "", "Choose your language", AppStrings.EN, "en"))
         content.addView(languageButton("Qaraqalpaqsha", "", "Tilińizdi saylań", AppStrings.KAA, "kaa"))
@@ -234,7 +235,7 @@ class IntroActivity : AppCompatActivity() {
         AppStrings.RU -> if (p == 2) "Чтобы продолжить, сначала включите клавиатуру" else "Чтобы продолжить, сначала выберите клавиатуру"
         AppStrings.EN -> if (p == 2) "To continue, enable the keyboard first" else "To continue, select the keyboard first"
         AppStrings.KAA -> if (p == 2) "Dawam etiw ushín aldín klaviaturaní qosíń" else "Dawam etiw ushín aldín klaviaturaní saylań"
-        else -> if (p == 2) "Davom etiş uçun avval klaviaturani yoqing" else "Davom etiş uçun avval klaviaturani tanlang"
+        else -> AppStrings.uzFor(lang, if (p == 2) "Davom etiş uçun avval klaviaturani yoqing" else "Davom etiş uçun avval klaviaturani tanlang")
     }
 
     /** Keyingi tugmani faollashtiradi yoki xiralashtirib o'chirib qo'yadi. */

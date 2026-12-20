@@ -62,7 +62,7 @@ class LayoutEditorActivity : AppCompatActivity() {
             AppStrings.RU -> ru
             AppStrings.EN -> en
             AppStrings.KAA -> kaa
-            else -> uz
+            else -> AppStrings.uzFor(AppStrings.getLang(this), uz)
         }
 
     // ===== Palitra tarkibi =====
@@ -73,6 +73,7 @@ class LayoutEditorActivity : AppCompatActivity() {
         "я", "ч", "с", "м", "и", "т", "ь", "б", "ю"
     )
     private val uzExtra = listOf("ö", "ğ", "ç", "ş", "\u02BC", "ng")
+    private val uz2Extra = listOf("o\u02BB", "g\u02BB", "\u02BC", "ng")
     private val kaaExtra = listOf("\u00E1", "\u01F5", "\u00ED", "\u0144", "\u00F3", "\u00FA")
     private val specials = listOf(
         SpecialCodes.SHIFT, SpecialCodes.BACKSPACE, SpecialCodes.ENTER,
@@ -88,6 +89,10 @@ class LayoutEditorActivity : AppCompatActivity() {
             Languages.UZ -> {
                 out.add(tr("Harflar", "Буквы", "Letters", "Háripler") to latin)
                 out.add(tr("Özbekka xos", "Узбекские", "Uzbek letters", "Ózbekshe") to uzExtra)
+            }
+            Languages.UZ2 -> {
+                out.add(tr("Harflar", "Буквы", "Letters", "Háripler") to latin)
+                out.add(tr("Özbekka xos", "Узбекские", "Uzbek letters", "Ózbekshe") to uz2Extra)
             }
             Languages.KAA -> {
                 out.add(tr("Harflar", "Буквы", "Letters", "Háripler") to latin)

@@ -19,6 +19,7 @@ import android.graphics.Color
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import com.yulemdokeyboard.AppStrings
 import com.yulemdokeyboard.MainActivity
 import com.yulemdokeyboard.model.KeyData
 import com.yulemdokeyboard.model.KeyboardLayout
@@ -238,7 +239,7 @@ class YulemdoInputMethodService : InputMethodService() {
         Languages.RU -> "Обычный"
         Languages.EN -> "Normal"
         Languages.KAA -> "Ápiwayí"
-        else -> "Oddiy"
+        else -> AppStrings.uzFor(lang, "Oddiy")
     }
 
     private fun showFontMenu(anchor: View) {
@@ -392,7 +393,7 @@ class YulemdoInputMethodService : InputMethodService() {
         Languages.RU -> "Другая клавиатура"
         Languages.EN -> "Other keyboard"
         Languages.KAA -> "Basqa klaviatura"
-        else -> "Boşqa klaviatura"
+        else -> AppStrings.uzFor(lang, "Boşqa klaviatura")
     }
 
     /**

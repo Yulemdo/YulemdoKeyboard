@@ -116,21 +116,21 @@ class MainActivity : AppCompatActivity() {
         AppStrings.RU -> "Языки клавиатуры"
         AppStrings.EN -> "Keyboard languages"
         AppStrings.KAA -> "Klaviatura tilleri"
-        else -> "Klaviatura tillari"
+        else -> AppStrings.uzFor(AppStrings.getLang(this), "Klaviatura tillari")
     }
 
     private fun langHint(): String = when (AppStrings.getLang(this)) {
         AppStrings.RU -> "Включите нужные языки. Кнопка глобуса переключает только включённые."
         AppStrings.EN -> "Turn on the languages you need. The globe key cycles only through enabled ones."
         AppStrings.KAA -> "Kerekli tillerdi qosíń. Globus túymesi tek qosílǵan tiller arasında almastíradí."
-        else -> "Kerakli tillarni yoqing. Globus tugmasi faqat yoqilgan tillar orasida almaştiradi."
+        else -> AppStrings.uzFor(AppStrings.getLang(this), "Kerakli tillarni yoqing. Globus tugmasi faqat yoqilgan tillar orasida almaştiradi.")
     }
 
     private fun lastLangMessage(): String = when (AppStrings.getLang(this)) {
         AppStrings.RU -> "Должен остаться хотя бы один язык"
         AppStrings.EN -> "At least one language must stay on"
         AppStrings.KAA -> "Keminde bir til qosílǵan bolíwí kerek"
-        else -> "Kamida bitta til yoniq qolişi kerak"
+        else -> AppStrings.uzFor(AppStrings.getLang(this), "Kamida bitta til yoniq qolişi kerak")
     }
 
     private fun addLanguageCard(root: LinearLayout) {
@@ -193,6 +193,6 @@ class MainActivity : AppCompatActivity() {
         AppStrings.RU -> "Изменить язык"
         AppStrings.EN -> "Change language"
         AppStrings.KAA -> "Tildi ózgertiw"
-        else -> "Tilni özgartiriş"
+        else -> AppStrings.uzFor(AppStrings.getLang(this), "Tilni özgartiriş")
     }
 }

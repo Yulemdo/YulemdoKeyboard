@@ -18,6 +18,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.PopupWindow
 import android.widget.Toast
+import com.yulemdokeyboard.AppStrings
 import com.yulemdokeyboard.model.Languages
 import org.json.JSONArray
 
@@ -90,7 +91,9 @@ private class ClipStrings(
     val selectedFmt: (Int) -> String
 )
 
-private fun clipStrings(lang: String) = when (lang) {
+private fun clipStrings(lang: String): ClipStrings {
+    val u = { v3: String -> AppStrings.uzFor(lang, v3) }
+    return when (lang) {
     Languages.RU -> ClipStrings(
         "Недавно скопированное", "Закреплённые", "Пока пусто",
         "Показать полностью", "Свернуть", "Лимит закреплённых — 25. Сначала удалите лишнее",
@@ -110,11 +113,12 @@ private fun clipStrings(lang: String) = when (lang) {
         { n -> "$n belgilendi" }
     )
     else -> ClipStrings(
-        "Yaqinda nusxalanganlar", "Mahkamlanganlar", "Hozirça heç narsa yöq",
-        "Töliq körsatiş", "Yiğiş", "Mahkamlanganlar limiti — 25 ta. Avval keraksizlarini öçiring",
-        "Öçiriş", "Tanlaş", "Mahkamlaş", "Mahkamdan çiqariş", "Bekor qiliş",
+        u("Yaqinda nusxalanganlar"), u("Mahkamlanganlar"), u("Hozirça heç narsa yöq"),
+        u("Töliq körsatiş"), u("Yiğiş"), u("Mahkamlanganlar limiti — 25 ta. Avval keraksizlarini öçiring"),
+        u("Öçiriş"), u("Tanlaş"), u("Mahkamlaş"), u("Mahkamdan çiqariş"), u("Bekor qiliş"),
         { n -> "$n ta tanlandi" }
     )
+    }
 }
 
 class ClipboardPanel(

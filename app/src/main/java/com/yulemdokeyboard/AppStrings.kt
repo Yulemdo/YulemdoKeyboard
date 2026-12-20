@@ -29,6 +29,7 @@ object AppStrings {
     private const val KEY_INTRO = "intro_done"
 
     const val UZ = "uz"
+    const val UZ2 = "uz2"
     const val RU = "ru"
     const val EN = "en"
     const val KAA = "kaa"
@@ -57,7 +58,18 @@ object AppStrings {
     }
 
     /** Klaviatura tanlagichidagi boshqa klaviatura nomi (brendsiz). */
+    /** V3 (yangi alifbo) matnini V2 (eski lotin) ga o'giradi: ö→oʻ, ğ→gʻ, ş→sh, ç→ch. */
+    fun toV2(s: String): String = s
+        .replace("Ö", "O\u02BB").replace("ö", "o\u02BB")
+        .replace("Ğ", "G\u02BB").replace("ğ", "g\u02BB")
+        .replace("Ş", "Sh").replace("ş", "sh")
+        .replace("Ç", "Ch").replace("ç", "ch")
+
+    /** Til V2 bo'lsa matnni eski lotinga o'giradi, aks holda o'zgarishsiz qoldiradi. */
+    fun uzFor(lang: String?, v3: String): String = if (lang == UZ2) toV2(v3) else v3
+
     fun otherKeyboard(lang: String?): String = when (lang) {
+        UZ2 -> "Boshqa klaviatura"
         RU -> "Другая клавиатура"
         EN -> "Other keyboard"
         KAA -> "Basqa klaviatura"
@@ -68,6 +80,7 @@ object AppStrings {
         RU -> ru
         EN -> en
         KAA -> kaa
+        UZ2 -> uz2
         else -> uz
     }
 
@@ -167,4 +180,27 @@ object AppStrings {
         switchBtn = "Klaviaturaní almastíríw",
         editorBtn = "Klaviatura redaktorí"
     )
+
+    // ===== Oʻzbekcha (eski lotin, V2) =====
+    private val uz2: Pack = uz.let { p ->
+        p.copy(
+            welcomeTitle = toV2(p.welcomeTitle),
+            welcomeBody = "Yulemdo Klaviatura \u2014 o\u02BBzbek tili uchun yaratilgan qulay va chiroyli klaviatura.\n\n" +
+                "O\u02BB, g\u02BB harflari va tutuq belgisi (\u02BC) bir bosishda tayyor; sh va ch esa odatdagidek yoziladi.",
+            step1Title = toV2(p.step1Title),
+            step1Body = toV2(p.step1Body),
+            step2Title = toV2(p.step2Title),
+            step2Body = toV2(p.step2Body),
+            tipsTitle = toV2(p.tipsTitle),
+            tipsBody = "\u2022 O\u02BB, g\u02BB harflari va tutuq belgisi (\u02BC) klaviaturaning o\u02BBzida bor \u2014 alohida izlab yurishning hojati yo\u02BBq.\n" +
+                "\u2022 \u00ABsh\u00BB va \u00ABch\u00BB ni ikki harf qilib odatdagidek yozasiz.\n" +
+                "\u2022 Raqamlar yuqori qatordagi harflarni bosib turganda chiqadi.\n" +
+                "\u2022 Shift ni tez ikki marta bossangiz, CAPS LOCK yoqiladi.\n" +
+                "\u2022 Yuqoridagi panelda: emoji, shrift, nusxalanganlar va sozlamalar bor.\n" +
+                "\u2022 Globus tugmasi tillarni almashtiradi: o\u02BBzbek, qoraqalpoq, ingliz, rus. O\u02BBz tilingizni \u00ABKlaviatura muharriri\u00BBda yaratishingiz mumkin.\n" +
+                "\u2022 \u00ABKlaviatura muharriri\u00BBda tugmalarni o\u02BBzingizga qulay joylashtirasiz.",
+            next = toV2(p.next), back = toV2(p.back), start = toV2(p.start),
+            enableBtn = toV2(p.enableBtn), switchBtn = toV2(p.switchBtn), editorBtn = toV2(p.editorBtn)
+        )
+    }
 }
