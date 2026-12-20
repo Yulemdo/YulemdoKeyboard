@@ -203,7 +203,7 @@ class ThemeToggleView(context: Context) : View(context) {
 
 /**
  * AI-chat uslubidagi "suyuq" orqa fon: katta, juda yumshoq rangli yorug'lik dog'lari
- * sekin oqib, cho'zilib, aylanib turadi (Gemini kabi). Rang kuchsiz - matn va shisha ustun turadi.
+ * sekin oqib, cho'zilib, aylanib turadi (Gemini kabi). Faqat olovrang (qizil / to'q sariq / amber) va qora/oq asos. Rang kuchsiz - matn va shisha ustun turadi.
  */
 class GlassBackground(private val night: Boolean) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -221,10 +221,10 @@ class GlassBackground(private val night: Boolean) : Drawable() {
 
     private val alpha = if (night) 0x55 else 0x4A
     private val blobs = listOf(
-        Blob(Color.parseColor("#4285F4"), 0.22f, 0.78f, 0.20f, 0.10f, 0.62f, 0.45f, 0.00011f, 0.0f),   // ko'k
-        Blob(Color.parseColor("#9B72CB"), 0.78f, 0.70f, 0.18f, 0.12f, 0.58f, 0.40f, 0.00009f, 1.7f),   // binafsha
-        Blob(Color.parseColor("#FF6B4A"), 0.50f, 0.98f, 0.26f, 0.08f, 0.55f, 0.50f, 0.00013f, 3.1f),   // olovrang
-        Blob(Color.parseColor("#D96570"), 0.88f, 0.22f, 0.12f, 0.14f, 0.45f, 0.35f, 0.00008f, 4.4f)    // pushti
+        Blob(Color.parseColor("#FF5A1F"), 0.22f, 0.78f, 0.20f, 0.10f, 0.62f, 0.45f, 0.00011f, 0.0f),   // olovrang
+        Blob(Color.parseColor("#FF8A00"), 0.78f, 0.70f, 0.18f, 0.12f, 0.58f, 0.40f, 0.00009f, 1.7f),   // to'q sariq
+        Blob(Color.parseColor("#FF3B14"), 0.50f, 0.98f, 0.26f, 0.08f, 0.55f, 0.50f, 0.00013f, 3.1f),   // olovrang
+        Blob(Color.parseColor("#FFB020"), 0.88f, 0.22f, 0.12f, 0.14f, 0.45f, 0.35f, 0.00008f, 4.4f)    // amber
     )
 
     private fun shaderFor(bl: Blob): android.graphics.Shader = bl.shader ?: android.graphics.RadialGradient(
