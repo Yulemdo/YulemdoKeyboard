@@ -55,8 +55,10 @@ class KeyboardView @JvmOverloads constructor(
     private val sp = resources.displayMetrics.scaledDensity
 
     // ===== O'lchamlar (dp) =====
-    private val rowHeightPx = 50f * dp
-    private val rowGapPx = 7f * dp
+    // Gorizontal rejimda ekran past bo'ladi - tugmalar past qilinadi
+    private val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    private val rowHeightPx = (if (landscape) 38f else 50f) * dp
+    private val rowGapPx = (if (landscape) 5f else 7f) * dp
     private val colGapPx = 5f * dp
     private val sidePad = 5f * dp
     private val vertPad = 8f * dp

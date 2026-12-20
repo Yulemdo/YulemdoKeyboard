@@ -62,7 +62,34 @@ class YulemdoInputMethodService : InputMethodService() {
             clipManager = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
             clipManager?.addPrimaryClipChangedListener(clipListener)
         } catch (_: Exception) { }
+        try {
+            getSharedPreferences("yulemdo_app", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(themeListener)
+        } catch (_: Exception) { }
     }
+
+    private var builtNight = true
+
+    // Ilovada quyosh/oy tugmasi bosilganda klaviatura darhol oq/qora bo'lib qayta quriladi
+    private val themeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "theme_night") rebuildInput()
+    }
+
+    private fun rebuildInput() {
+        if (!::root.isInitialized) return
+        dismissPopups()
+        searchMode = false
+        searchQuery.setLength(0)
+        setInputView(onCreateInputView())
+    }
+
+    // Gorizontal / vertikal almashganda o'lchamlar va menyular qayta hisoblanadi
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        rebuildInput()
+    }
+
+    // Gorizontal rejimda ham ekranni to'ldirib yubormasin
+    override fun onEvaluateFullscreenMode(): Boolean = false
 
     private fun dismissPopups() {
         try { langMenu?.dismiss() } catch (_: Exception) { }
@@ -80,6 +107,9 @@ class YulemdoInputMethodService : InputMethodService() {
     override fun onDestroy() {
         dismissPopups()
         try { clipManager?.removePrimaryClipChangedListener(clipListener) } catch (_: Exception) { }
+        try {
+            getSharedPreferences("yulemdo_app", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(themeListener)
+        } catch (_: Exception) { }
         super.onDestroy()
     }
 
@@ -96,6 +126,7 @@ class YulemdoInputMethodService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
+        builtNight = KeyboardView.isNight(this)
         keyboardView = KeyboardView(this)
         keyboardView.onKeyPressed = { key -> handleKey(key) }
 
@@ -252,8 +283,8 @@ class YulemdoInputMethodService : InputMethodService() {
         val screenW = resources.displayMetrics.widthPixels
         val menuW = minOf(screenW - (16 * d).toInt(), (340 * d).toInt())
         val pad = (6 * d).toInt()
-        val margin = (3 * d).toInt()
-        val cellW = (menuW - pad * 2) / 2 - margin * 2
+        val cellMargin = (3 * d).toInt()
+        val cellW = (menuW - pad * 2) / 2 - cellMargin * 2
 
         val sample = if (lang == Languages.RU) "Клавиатура" else "Yulemdo"
         val paint = android.graphics.Paint()
@@ -281,7 +312,7 @@ class YulemdoInputMethodService : InputMethodService() {
             grid.addView(tv, GridLayout.LayoutParams().apply {
                 width = cellW
                 height = ViewGroup.LayoutParams.WRAP_CONTENT
-                setMargins(margin, margin, margin, margin)
+                setMargins(cellMargin, cellMargin, cellMargin, cellMargin)
             })
         }
         cell(normalLabel(), fontStyle == null) { setFont(null) }
@@ -298,8 +329,9 @@ class YulemdoInputMethodService : InputMethodService() {
             View.MeasureSpec.makeMeasureSpec(menuW - pad * 2, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.UNSPECIFIED
         )
-        val h = minOf(grid.measuredHeight + pad * 2, (260 * d).toInt())
         val screenH = resources.displayMetrics.heightPixels
+        // Gorizontal rejimda ham sig'sin: ekran balandligidan oshmaydi, kerak bo'lsa aylantiriladi
+        val h = minOf(grid.measuredHeight + pad * 2, (260 * d).toInt(), screenH - (16 * d).toInt())
         val loc = IntArray(2)
         anchor.getLocationOnScreen(loc)
         val margin = (4 * d).toInt()
@@ -339,6 +371,7 @@ class YulemdoInputMethodService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        if (::root.isInitialized && builtNight != KeyboardView.isNight(this)) rebuildInput()
         resetTyping()
         hideEmoji()
         refreshThemeViews()
@@ -426,12 +459,22 @@ class YulemdoInputMethodService : InputMethodService() {
         val border = if (night) Color.parseColor("#44FFFFFF") else Color.parseColor("#33000000")
         val selBg = if (night) Color.parseColor("#2A2A2A") else Color.parseColor("#EDEDED")
         val hoverBg = fg
-        val menuW = (230 * d).toInt()
         val pad = (6 * d).toInt()
         val screenW = resources.displayMetrics.widthPixels
+        val screenH0 = resources.displayMetrics.heightPixels
+        val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val rowH = ((if (landscape) 38 else 46) * d).toInt()
+        val rowGap = (2 * d).toInt()
+        val langList = LayoutStorage.getEnabledLanguages(this)
+        // Ekranga sig'masa (masalan gorizontal rejim) ro'yxat 2-3 ustunga bo'linadi
+        val availH = screenH0 - (24 * d).toInt()
+        var cols = 1
+        while (cols < 3 && langList.size.let { (it + cols - 1) / cols } * (rowH + rowGap * 2) + pad * 2 > availH) cols++
+        val colW = minOf((210 * d).toInt(), (screenW - (16 * d).toInt() - pad * 2) / cols)
+        val menuW = colW * cols + pad * 2
 
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val box = GridLayout(this).apply {
+            columnCount = cols
             setPadding(pad, pad, pad, pad)
             elevation = 8 * d
             background = com.yulemdokeyboard.Ui.glassPopup(night, 16 * d, d)
@@ -457,12 +500,14 @@ class YulemdoInputMethodService : InputMethodService() {
                 background = baseBg(active)
                 setOnClickListener { try { langMenu?.dismiss() } catch (_: Exception) { }; onClick() }
             }
-            box.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (46 * d).toInt()).apply {
-                setMargins(0, (2 * d).toInt(), 0, (2 * d).toInt())
+            box.addView(tv, GridLayout.LayoutParams().apply {
+                width = colW
+                height = rowH
+                setMargins(0, rowGap, 0, rowGap)
             })
             rows.add(MenuRow(tv, active, muted, onClick))
         }
-        LayoutStorage.getEnabledLanguages(this).forEach { l ->
+        langList.forEach { l ->
             val name = Languages.nativeName(l) + if (Languages.badge(l).isNotEmpty()) "  " + Languages.badge(l) else ""
             row(name, l == lang, false) { switchTo(l) }
         }
@@ -478,7 +523,8 @@ class YulemdoInputMethodService : InputMethodService() {
         val loc = IntArray(2)
         keyboardView.getLocationOnScreen(loc)
         val keyRect = keyboardView.keyRectFor(SpecialCodes.LANG_SWITCH)
-        val keyLeft = (loc[0] + (keyRect?.left ?: 0f)).toInt()
+        // Menyu globus tugmasi markaziga tekislanadi (ekran chetidan chiqmaydi)
+        val keyLeft = (loc[0] + (keyRect?.centerX() ?: 0f) - menuW / 2f).toInt()
         val keyTop = (loc[1] + (keyRect?.top ?: (keyboardView.height / 2f))).toInt()
         val keyBottom = (loc[1] + (keyRect?.bottom ?: (keyboardView.height / 2f))).toInt()
         val margin = (6 * d).toInt()
@@ -522,6 +568,9 @@ class YulemdoInputMethodService : InputMethodService() {
                 setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
                 animationStyle = 0
+                setOnDismissListener {
+                    if (::keyboardView.isInitialized) { keyboardView.langMenuMove = null; keyboardView.langMenuRelease = null }
+                }
                 showAtLocation(root, Gravity.NO_GRAVITY, x, y)
             }
             popIn(box, pivotYBottom = y < keyTop)

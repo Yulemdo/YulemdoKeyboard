@@ -163,8 +163,8 @@ class StepAnimView @JvmOverloads constructor(
         val pad = 14f * dp
         val rowH = 40f * dp
         val gap = 6f * dp
-        val baseTop = height - 2 * rowH - gap - pad
-        val items = listOf("Yulemdo Keyboard", otherKb)
+        val baseTop = height / 2f - rowH / 2f
+        val items = listOf("Yulemdo Keyboard")
 
         // Panel pastdan yumshoq chiqadi (0..0.15) va oxirida yo'qoladi (0.92..1)
         val appear = ease(ph(tt, 0f, 0.15f)) * (1f - ease(ph(tt, 0.92f, 1f)))
