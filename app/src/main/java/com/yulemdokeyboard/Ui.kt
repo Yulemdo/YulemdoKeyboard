@@ -75,25 +75,34 @@ object Ui {
 
     // ===== Fon va tugmalar =====
     /** Tekis, jiddiy fon. */
-    fun appBackground(ctx: Context): Drawable = ColorDrawable(BG)
+    fun appBackground(ctx: Context): Drawable = GlassBackground(night)
 
     /**
      * Minimal uslub: tekis yuza va ingichka chiziq (ramka).
      * accent = true bo'lsa, ramka to'liq oq / qora bo'ladi va yuza sal ajralib turadi.
      */
-    fun glass(ctx: Context, radiusDp: Int = 18, accent: Boolean = false): Drawable {
+    fun glass(ctx: Context, radiusDp: Int = 18, accent: Boolean = false, border: Boolean = true): Drawable {
         val r = dp(ctx, radiusDp).toFloat()
-        fun layer(pressed: Boolean): Drawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = r
-            setColor(
-                when {
-                    pressed -> withAlpha(TEXT_PRIMARY, 0x26)
-                    accent -> withAlpha(TEXT_PRIMARY, 0x12)
-                    else -> Color.TRANSPARENT
-                }
-            )
-            setStroke(dp(ctx, 1), if (accent) TEXT_PRIMARY else RIM)
+        val strokePx = dp(ctx, 1).coerceAtLeast(1)
+        fun layer(pressed: Boolean): Drawable {
+            // Glassmorphism: yarim shaffof, tepadan pastga so'nuvchi yuza + yorug' ingichka chekka
+            val top: Int
+            val bottom: Int
+            val edge: Int
+            if (night) {
+                top = withAlpha(Color.WHITE, if (pressed) 0x3A else if (accent) 0x2E else 0x1F)
+                bottom = withAlpha(Color.WHITE, if (pressed) 0x20 else if (accent) 0x14 else 0x0A)
+                edge = withAlpha(Color.WHITE, if (accent) 0x70 else 0x33)
+            } else {
+                top = withAlpha(Color.WHITE, if (pressed) 0xE6 else if (accent) 0xD9 else 0xB3)
+                bottom = withAlpha(Color.WHITE, if (pressed) 0xB0 else if (accent) 0x99 else 0x66)
+                edge = if (accent) withAlpha(Color.BLACK, 0x55) else withAlpha(Color.WHITE, 0xE0)
+            }
+            return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = r
+                if (border) setStroke(strokePx, edge)
+            }
         }
         return StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), layer(true))
@@ -129,7 +138,7 @@ class ThemeToggleView(context: Context) : View(context) {
     private var animating = false
 
     init {
-        background = Ui.glass(context, 14)
+        background = Ui.glass(context, 14, border = false)
         isClickable = true
         isFocusable = true
         contentDescription = if (Ui.night) "Switch to light theme" else "Switch to dark theme"
@@ -204,4 +213,46 @@ class ThemeToggleView(context: Context) : View(context) {
         }
         canvas.restore()
     }
+}
+
+
+/** Glassmorphism uchun orqa fon: tekis rang + yumshoq rangli "dog'lar" (shisha ularning ustida yaltiraydi). */
+class GlassBackground(private val night: Boolean) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val base = if (night) Color.parseColor("#05060A") else Color.parseColor("#EEF1F8")
+    // (markazning x, y ulushi, radius ulushi, rang)
+    private val blobs = if (night) listOf(
+        Blob(0.15f, 0.10f, 0.75f, Color.parseColor("#5B4BFF")),
+        Blob(0.95f, 0.45f, 0.70f, Color.parseColor("#00B3A4")),
+        Blob(0.20f, 0.95f, 0.80f, Color.parseColor("#C03CFF"))
+    ) else listOf(
+        Blob(0.15f, 0.10f, 0.75f, Color.parseColor("#9DB4FF")),
+        Blob(0.95f, 0.45f, 0.70f, Color.parseColor("#9DEBDD")),
+        Blob(0.20f, 0.95f, 0.80f, Color.parseColor("#F2B6FF"))
+    )
+    private class Blob(val x: Float, val y: Float, val r: Float, val color: Int)
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        canvas.drawColor(base)
+        val big = maxOf(b.width(), b.height()).toFloat()
+        val a = if (night) 0x55 else 0x99
+        for (bl in blobs) {
+            val cx = b.left + b.width() * bl.x
+            val cy = b.top + b.height() * bl.y
+            val rad = big * bl.r
+            paint.shader = android.graphics.RadialGradient(
+                cx, cy, rad,
+                intArrayOf(Ui.withAlpha(bl.color, a), Ui.withAlpha(bl.color, 0)),
+                null, android.graphics.Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(b, paint)
+        }
+        paint.shader = null
+    }
+
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun getOpacity(): Int = android.graphics.PixelFormat.OPAQUE
 }

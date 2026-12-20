@@ -92,23 +92,23 @@ class IntroActivity : AppCompatActivity() {
 
     // ===== 0-sahifa: til tanlash =====
     private fun renderLanguage() {
-        content.addView(gradientText("Yulemdo", 38f))
-        content.addView(text("Tilni tanlang · Выберите язык · Choose language · Tildi saylań", 14f, Ui.TEXT_SECONDARY).apply {
+        content.addView(gradientText("Yulemdo", 38f).apply {
             gravity = Gravity.CENTER
-            setPadding(0, px(10), 0, px(28))
-        })
+            letterSpacing = 0.04f
+            setPadding(0, px(8), 0, px(28))
+        }, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        content.addView(languageButton("Özbekça", "V3", AppStrings.UZ, "uz"))
-        content.addView(languageButton("Русский", "", AppStrings.RU, "ru"))
-        content.addView(languageButton("English", "", AppStrings.EN, "en"))
-        content.addView(languageButton("Qaraqalpaqsha", "", AppStrings.KAA, "kaa"))
+        content.addView(languageButton("Özbekça", "V3", "Tilingizni tanlang", AppStrings.UZ, "uz"))
+        content.addView(languageButton("Русский", "", "Выберите свой язык", AppStrings.RU, "ru"))
+        content.addView(languageButton("English", "", "Choose your language", AppStrings.EN, "en"))
+        content.addView(languageButton("Qaraqalpaqsha", "", "Tilińizdi saylań", AppStrings.KAA, "kaa"))
     }
 
-    private fun languageButton(label: String, badge: String, appLang: String, keyboardLang: String): View {
+    private fun languageButton(label: String, badge: String, desc: String, appLang: String, keyboardLang: String): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = glass(18)
+            background = glass(20)
             setPadding(px(22), 0, px(22), 0)
             isClickable = true
             setOnClickListener {
@@ -121,10 +121,12 @@ class IntroActivity : AppCompatActivity() {
                 render()
             }
         }
-        row.addView(text(label, 19f, Ui.TEXT_PRIMARY).apply { typeface = Typeface.DEFAULT_BOLD },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(text(label, 19f, Ui.TEXT_PRIMARY).apply { typeface = Typeface.DEFAULT_BOLD })
+        col.addView(text(desc, 13f, Ui.TEXT_SECONDARY).apply { setPadding(0, px(2), 0, 0) })
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (badge.isNotEmpty()) row.addView(gradientText(badge, 16f))
-        row.layoutParams = LinearLayout.LayoutParams(-1, px(64)).apply { topMargin = px(12) }
+        row.layoutParams = LinearLayout.LayoutParams(-1, px(76)).apply { topMargin = px(12) }
         return row
     }
 
