@@ -83,11 +83,14 @@ class IntroActivity : AppCompatActivity() {
     }
 
     /**
-     * Ekran kichik bo'lib tugmalar pastda qolib ketsa, pastga qarab sakrab turuvchi ko'rsatkich chiqadi.
-     * Eng pastga yetganda yoki hammasi sig'ganda yo'qoladi.
+     * Sahifaning pastki qismi ekranga sig'masa, pastga qarab sakrab turuvchi ko'rsatkich chiqadi.
+     * Sahifaga kirilishi bilan (scroll qilmasdan) ko'rinadi; eng pastga yetganda yoki hammasi
+     * sig'ganda yumshoq yo'qoladi. Har kadrda haqiqiy holatga qarab o'zi yangilanadi
+     * (ViewPropertyAnimator / visibility almashishlariga tayanmaydi - shuning uchun chiqmay qolmaydi).
      */
     private fun addScrollHint(root: FrameLayout, scroll: ScrollView) {
         val arrow = object : View(this) {
+            var phase = 0f
             private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 color = Ui.ACCENT
                 style = android.graphics.Paint.Style.STROKE
@@ -99,62 +102,53 @@ class IntroActivity : AppCompatActivity() {
                 val cx = width / 2f
                 val cy = height / 2f
                 val w = px(8).toFloat()
-                val path = android.graphics.Path().apply {
-                    moveTo(cx - w, cy - w / 2); lineTo(cx, cy + w / 2); lineTo(cx + w, cy - w / 2)
+                // Ikki chevron ketma-ket yorishib, pastga "oqib" turadi
+                for (i in 0..1) {
+                    val k = (((phase - i * 0.3f) % 1f) + 1f) % 1f
+                    paint.alpha = (255 * (0.3f + 0.7f * (1f - k))).toInt().coerceIn(0, 255)
+                    val oy = cy + (i * 2 - 1) * w * 0.55f
+                    val path = android.graphics.Path().apply {
+                        moveTo(cx - w, oy - w / 2); lineTo(cx, oy + w / 2); lineTo(cx + w, oy - w / 2)
+                    }
+                    c.drawPath(path, paint)
                 }
-                c.drawPath(path, paint)
             }
         }.apply {
-            background = Ui.glass(this@IntroActivity, 20, accent = true)
-            elevation = px(4).toFloat()
-            visibility = View.GONE
+            background = Ui.glass(this@IntroActivity, 22, accent = true)
+            elevation = px(6).toFloat()
+            visibility = View.INVISIBLE
+            alpha = 0f
             isClickable = true
             setOnClickListener { scroll.smoothScrollBy(0, scroll.height / 2) }
         }
-        root.addView(arrow, FrameLayout.LayoutParams(px(40), px(40), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = px(12)
+        root.addView(arrow, FrameLayout.LayoutParams(px(44), px(44), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = px(16)
         })
 
-        val bounce = android.animation.ObjectAnimator.ofFloat(arrow, View.TRANSLATION_Y, 0f, px(8).toFloat()).apply {
-            duration = 650
-            repeatMode = android.animation.ValueAnimator.REVERSE
-            repeatCount = android.animation.ValueAnimator.INFINITE
-            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
-        }
-        var shown = false
-        // Idempotent: har chaqirilganda haqiqiy holatga qarab strelkani ko'rsatadi yoki yashiradi
-        fun update() {
-            val can = scroll.canScrollVertically(1)
-            if (can) {
-                if (!shown || arrow.visibility != View.VISIBLE) {
-                    shown = true
-                    arrow.animate().cancel()
-                    arrow.alpha = 0f
-                    arrow.visibility = View.VISIBLE
-                    arrow.animate().alpha(1f).setDuration(220).start()
-                }
-                if (!bounce.isRunning) bounce.start()
-            } else if (shown) {
-                shown = false
-                arrow.animate().cancel()
-                arrow.animate().alpha(0f).setDuration(150).withEndAction {
-                    if (!shown) { arrow.visibility = View.GONE; bounce.cancel(); arrow.translationY = 0f }
-                }.start()
-            }
-        }
-        hintUpdate = { update() }
-        // Sahifa ochilishi bilan (scroll qilmasdan) ko'rsatkich chiqishi uchun: tez-tez tekshirib turiladi
-        val poll = object : Runnable {
+        var level = 0f
+        val t0 = android.os.SystemClock.uptimeMillis()
+        val tick = object : Runnable {
             override fun run() {
-                if (!scroll.isAttachedToWindow) return
-                update()
-                scroll.postDelayed(this, 150)
+                if (!arrow.isAttachedToWindow) return
+                val target = if (scroll.canScrollVertically(1)) 1f else 0f
+                level += (target - level) * 0.2f
+                if (kotlin.math.abs(target - level) < 0.01f) level = target
+                arrow.alpha = level
+                arrow.visibility = if (level <= 0f) View.INVISIBLE else View.VISIBLE
+                if (level > 0f) {
+                    val t = (android.os.SystemClock.uptimeMillis() - t0) / 1000f
+                    arrow.translationY = px(6) * (0.5f + 0.5f * kotlin.math.sin(t * 6.2832f * 1.4f))
+                    arrow.phase = (t * 1.2f) % 1f
+                    arrow.invalidate()
+                    arrow.postOnAnimation(this)
+                } else {
+                    arrow.postDelayed(this, 80)   // yashirin paytda tez-tez emas, yengil tekshiriladi
+                }
             }
         }
-        scroll.post(poll)
-        scroll.viewTreeObserver.addOnScrollChangedListener { update() }
-        scroll.viewTreeObserver.addOnGlobalLayoutListener { update() }
-        scroll.getChildAt(0)?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> update() }
+        // Sahifa almashganda darhol qayta tekshirish uchun
+        hintUpdate = { arrow.removeCallbacks(tick); arrow.post(tick) }
+        arrow.post(tick)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
