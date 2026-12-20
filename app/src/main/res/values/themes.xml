@@ -1,6 +1,11 @@
 <resources>
+    <!-- Faqat oq va qora: kursor, dialog tugmalari va boshqa tizim elementlari ham shu rangda -->
     <style name="Theme.YulemdoKeyboard" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/purple_500</item>
-        <item name="android:windowBackground">@color/bg_dark</item>
+        <item name="colorPrimary">@color/mono_fg</item>
+        <item name="colorOnPrimary">@color/mono_bg</item>
+        <item name="colorSecondary">@color/mono_fg</item>
+        <item name="colorOnSecondary">@color/mono_bg</item>
+        <item name="colorControlActivated">@color/mono_fg</item>
+        <item name="android:windowBackground">@color/mono_bg</item>
     </style>
 </resources>
