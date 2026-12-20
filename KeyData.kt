@@ -45,14 +45,16 @@ private const val TUTUQ = "\u02BC"
 fun defaultUzbekLayout(): KeyboardLayout {
     val keys = mutableListOf<KeyData>()
 
-    listOf("q", "e", "r", "t", "y", "u", "i", "o", "p", "ö", "ğ")
+    // Turkcha (Q) klaviatura odatiga mos: ğ - p yonida, ş - l yonida, ö va ç - pastki qator oxirida.
+    // 1-qator 11 ta, 2-qator 11 ta tugma: qatorlar bir tekis, tugmalar bir xil kenglikda.
+    listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "ğ")
         .forEachIndexed { i, c -> keys.add(KeyData(c, c, row = 0, col = i)) }
 
-    listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", TUTUQ)
+    listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "ş", TUTUQ)
         .forEachIndexed { i, c -> keys.add(KeyData(c, c, row = 1, col = i)) }
 
     keys.add(KeyData("", SpecialCodes.SHIFT, row = 2, col = 0, width = 1.3f, isSpecial = true))
-    listOf("z", "x", "c", "v", "b", "n", "m", "ç", "ş")
+    listOf("z", "x", "c", "v", "b", "n", "m", "ö", "ç")
         .forEachIndexed { i, c -> keys.add(KeyData(c, c, row = 2, col = i + 1)) }
     keys.add(KeyData("", SpecialCodes.BACKSPACE, row = 2, col = 10, width = 1.3f, isSpecial = true))
 
