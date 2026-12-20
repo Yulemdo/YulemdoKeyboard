@@ -406,7 +406,12 @@ class YulemdoInputMethodService : InputMethodService() {
         capsLock = false
         syncShift()
         keyboardView.altKeys =
-            if (lang == Languages.RU && p == Page.LETTERS) mapOf("е" to "ё", "ь" to "ъ") else emptyMap()
+            if (p != Page.LETTERS) emptyMap()
+            else when (lang) {
+                Languages.RU -> mapOf("е" to "ё", "ь" to "ъ")
+                Languages.UZ2 -> mapOf("ʻ" to "ʼ")
+                else -> emptyMap()
+            }
         keyboardView.layoutModel = when (p) {
             Page.LETTERS -> letterLayout()
             Page.SYM1 -> LayoutStorage.getSymbolsLayout(this, 1)

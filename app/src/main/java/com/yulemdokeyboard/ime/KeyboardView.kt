@@ -261,10 +261,10 @@ class KeyboardView @JvmOverloads constructor(
                 keyRects[k] = RectF(x, y, x + w, y + rowHeightPx)
                 x += w + colGapPx
                 // Muqobil belgi (ё, ъ) yoki 1-qatordagi birinchi 10 ta harfga raqam ishorasi
-                if (!k.isSpecial && k.label.firstOrNull()?.isLetter() == true) {
-                    val alt = altKeys[k.code]
-                    if (alt != null) hints[k] = alt
-                    else if (firstRow && digitIdx < 10) { hints[k] = ((digitIdx + 1) % 10).toString(); digitIdx++ }
+                if (!k.isSpecial && altKeys[k.code] != null) {
+                    hints[k] = altKeys[k.code]!!
+                } else if (!k.isSpecial && k.label.firstOrNull()?.isLetter() == true) {
+                    if (firstRow && digitIdx < 10) { hints[k] = ((digitIdx + 1) % 10).toString(); digitIdx++ }
                 }
             }
         }
@@ -320,7 +320,13 @@ class KeyboardView @JvmOverloads constructor(
                     canvas.drawText(label, cx, ty, textPaint)
                 }
                 hints[key]?.let {
-                    canvas.drawText(it, rect.right - 5f * dp, rect.top + 12f * dp, hintPaint)
+                    if (key.code == "\u02BB") {
+                        hintPaint.textAlign = Paint.Align.CENTER
+                        canvas.drawText(it, rect.centerX(), rect.bottom - 7f * dp, hintPaint)
+                    } else {
+                        hintPaint.textAlign = Paint.Align.RIGHT
+                        canvas.drawText(it, rect.right - 5f * dp, rect.top + 12f * dp, hintPaint)
+                    }
                 }
             }
         }
