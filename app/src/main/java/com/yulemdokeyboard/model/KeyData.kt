@@ -47,11 +47,11 @@ fun defaultUzbekLayout(): KeyboardLayout {
     val keys = mutableListOf<KeyData>()
 
     // W yo'q (QERTY). Ozarbayjon klaviaturasidan ilhomlangan joylashuv:
-    // ö, ğ - yuqori qator oxirida; ç, ş - pastki harf qatori oxirida; tutuq belgisi (ʼ) pastki qatorda.
+    // ö, ğ - yuqori qator oxirida; ç, ş - pastki harf qatori oxirida; tutuq belgisi (ʼ) L dan o'ngda.
     listOf("q", "e", "r", "t", "y", "u", "i", "o", "p", "ö", "ğ")
         .forEachIndexed { i, c -> keys.add(KeyData(c, c, row = 0, col = i)) }
 
-    listOf("a", "s", "d", "f", "g", "h", "j", "k", "l")
+    listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", TUTUQ)
         .forEachIndexed { i, c -> keys.add(KeyData(c, c, row = 1, col = i)) }
 
     keys.add(KeyData("", SpecialCodes.SHIFT, row = 2, col = 0, width = 1.3f, isSpecial = true))
@@ -64,10 +64,9 @@ fun defaultUzbekLayout(): KeyboardLayout {
     keys.add(KeyData("", SpecialCodes.LANG_SWITCH, row = 3, col = 1, isSpecial = true))
     keys.add(KeyData(",", ",", row = 3, col = 2))
     // "?" harflar sahifasida yo'q - u belgilar (123) sahifasining 1-bo'limida turadi
-    keys.add(KeyData("", SpecialCodes.SPACE, row = 3, col = 3, width = 3.4f, isSpecial = true))
-    keys.add(KeyData(TUTUQ, TUTUQ, row = 3, col = 4))
-    keys.add(KeyData(".", ".", row = 3, col = 5))
-    keys.add(KeyData("", SpecialCodes.ENTER, row = 3, col = 6, width = 1.6f, isSpecial = true))
+    keys.add(KeyData("", SpecialCodes.SPACE, row = 3, col = 3, width = 4.4f, isSpecial = true))
+    keys.add(KeyData(".", ".", row = 3, col = 4))
+    keys.add(KeyData("", SpecialCodes.ENTER, row = 3, col = 5, width = 1.6f, isSpecial = true))
 
     return KeyboardLayout(name = "Özbek (standart)", rows = 4, cols = 11, keys = keys)
 }
@@ -119,8 +118,8 @@ fun symbolsLayout2(): KeyboardLayout = symbolsPage(
 /** 3-sahifa: strelkalar, shakllar va yana turli belgilar. */
 fun symbolsLayout3(): KeyboardLayout = symbolsPage(
     "Belgilar 3",
-    listOf("←", "↑", "→", "↓", "↔", "↕", "↖", "↗", "↘", "↙", "★", "☆"),
-    listOf("♥", "♡", "♦", "♣", "♠", "✓", "✗", "■", "□", "▲", "△", "●"),
-    listOf("○", "◆", "◇", "♪", "♫", "☀", "☁", "☂", "☎", "✂"),
+    listOf("←", "↑", "→", "↓", "⇐", "⇑", "⇒", "⇓", "⇔", "⇕", "★", "☆"),
+    listOf("♡", "♢", "♧", "♤", "✓", "✗", "✕", "■", "□", "▲", "△", "●"),
+    listOf("○", "◆", "◇", "♪", "♫", "♩", "♬", "✦", "✧", "※"),
     "123", SpecialCodes.SYMBOLS1
 )

@@ -37,25 +37,49 @@ class SectionsPanel(context: Context, private val onBack: () -> Unit) : ScrollVi
         val fg = if (night) Color.WHITE else Color.BLACK
         setBackgroundColor(KeyboardView.backgroundColorFor(context))
         box.removeAllViews()
-        box.addView(TextView(context).apply {
-            text = "<   " + tr("Bölimlar", "Разделы", "Sections", "Bólimler")
-            textSize = 18f
-            setTextColor(fg)
+        val head = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(TextView(context).apply {
+            text = "‹"
+            textSize = 24f
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            setTextColor(fg)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(KeyboardView.circleColorFor(context))
+            }
             setOnClickListener { onBack() }
-        }, LinearLayout.LayoutParams(-1, px(48)))
+        }, LinearLayout.LayoutParams(px(36), px(36)))
+        head.addView(TextView(context).apply {
+            text = tr("Bölimlar", "Разделы", "Sections", "Bólimler")
+            textSize = 18f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(fg)
+        }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = px(12) })
+        box.addView(head, LinearLayout.LayoutParams(-1, px(48)))
 
         fun row(title: String, hint: String, on: Boolean, set: (Boolean) -> Unit) {
             var checked = on
-            val label = TextView(context).apply {
-                text = "$title\n$hint"
-                textSize = 15f
+            val label = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            label.addView(TextView(context).apply {
+                text = title
+                textSize = 16f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
                 setTextColor(fg)
-            }
+            })
+            label.addView(TextView(context).apply {
+                text = hint
+                textSize = 13f
+                setTextColor(Color.parseColor(if (night) "#A0A0A5" else "#66666C"))
+                setPadding(0, px(2), 0, 0)
+            })
             // Kalit o'zimiz chizamiz: xizmat oynasida AppCompat mavzusi yo'q, SwitchCompat u yerda ishlamaydi
             val knob = android.view.View(context)
             val track = android.widget.FrameLayout(context).apply {
-                addView(knob, android.widget.FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER_VERTICAL).apply {
+                addView(knob, android.widget.FrameLayout.LayoutParams(px(24), px(24), Gravity.CENTER_VERTICAL).apply {
                     leftMargin = px(3)
                 })
             }
@@ -64,9 +88,9 @@ class SectionsPanel(context: Context, private val onBack: () -> Unit) : ScrollVi
                 setColor(color)
             }
             fun paint(animate: Boolean) {
-                track.background = oval(if (checked) fg else Color.parseColor("#808080"))
+                track.background = oval(if (checked) fg else Color.parseColor("#8A8A90"))
                 knob.background = oval(if (night) Color.BLACK else Color.WHITE)
-                val x = if (checked) 20 * d else 0f
+                val x = if (checked) 22 * d else 0f
                 if (animate) knob.animate().translationX(x).setDuration(140).start() else knob.translationX = x
             }
             paint(false)
@@ -76,7 +100,7 @@ class SectionsPanel(context: Context, private val onBack: () -> Unit) : ScrollVi
                 setPadding(px(14), px(10), px(14), px(10))
                 background = com.yulemdokeyboard.WarmBg(night, 16 * d, d)
                 addView(label, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(track, LinearLayout.LayoutParams(px(46), px(26)).apply { leftMargin = px(10) })
+                addView(track, LinearLayout.LayoutParams(px(52), px(30)).apply { leftMargin = px(10) })
                 setOnClickListener {
                     checked = !checked
                     set(checked)
@@ -86,13 +110,13 @@ class SectionsPanel(context: Context, private val onBack: () -> Unit) : ScrollVi
             box.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
         }
         row(
-            tr("Luğat", "Словарь", "Dictionary", "Sózlik"),
-            tr("Yozayotganda söz tavsiyalari (özbekça)", "Подсказки слов (узбекский)", "Word suggestions (Uzbek)", "Sóz usınısları (ózbekshe)"),
+            tr("Söz tavsiyalari", "Подсказки слов", "Word suggestions", "Sóz usınısları"),
+            tr("Yozayotganingizda mos özbekça sözlarni taklif qiladi", "Предлагает узбекские слова, пока вы печатаете", "Suggests Uzbek words as you type", "Jazıp atırǵanda ózbekshe sózlerdi usınadı"),
             TypingPrefs.dictOn(context)
         ) { TypingPrefs.setDict(context, it) }
         row(
             tr("Avto töğrilaş", "Автоисправление", "Auto-correct", "Avtomat dúzetiw"),
-            tr("Öçiq bölsa, sözni özingiz tanlaysiz", "Если выключено, выбираете сами", "When off, you pick the word yourself", "Óshirilse, sózdi ózińiz saylaysız"),
+            tr("Probel bosilganda xato sözni özi töğrilaydi", "Исправляет ошибки при нажатии пробела", "Fixes mistakes when you press space", "Probel basılǵanda qáte sózdi dúzetedi"),
             TypingPrefs.autoOn(context)
         ) { TypingPrefs.setAuto(context, it) }
     }

@@ -543,7 +543,7 @@ class YulemdoInputMethodService : InputMethodService() {
         1 to listOf(
             "1234567890".map { it.toString() },
             listOf("-", "+", "@", "#", "$", "€", "£", "&", "_", "(", ")"),
-            listOf("[", "]", "/", "*", "\"", "'", ":", ";", "!", "?", "="),
+            listOf("[", "]", "/", "*", "\"", "'", "!", ":", ";", "="),
             listOf("^", "%", "<", ">", "{", "}", "\\", "|", "`", "~")
         ),
         2 to listOf(
@@ -553,10 +553,10 @@ class YulemdoInputMethodService : InputMethodService() {
             listOf("™", "©", "®", "§", "¶", "†", "‡", "…", "«", "»")
         ),
         3 to listOf(
-            listOf("←", "↑", "→", "↓", "↔", "↕", "↖", "↗", "↘", "↙"),
-            listOf("★", "☆", "♥", "♡", "♦", "♣", "♠", "✓", "✗", "✔", "✘"),
+            listOf("←", "↑", "→", "↓", "⇐", "⇑", "⇒", "⇓", "⇔", "⇕"),
+            listOf("★", "☆", "✦", "✧", "♡", "♢", "♧", "♤", "✓", "✗", "✕"),
             listOf("■", "□", "▲", "△", "▼", "▽", "●", "○", "◆", "◇", "◎"),
-            listOf("♪", "♫", "☀", "☁", "☂", "☎", "✉", "✂", "✈", "☺")
+            listOf("♪", "♫", "♩", "♬", "※", "⁂", "∴", "∵", "⊕", "⊗")
         )
     )
 
@@ -582,7 +582,16 @@ class YulemdoInputMethodService : InputMethodService() {
         val spaceRow = base.keys.firstOrNull { it.code == SpecialCodes.SPACE }?.row ?: Int.MAX_VALUE
         val hasQ = base.keys.any { it.row == spaceRow && !it.isSpecial && it.code == "?" }
         // "?" 1-sahifaning belgilar qatorida turadi; pastki qatorda ham bo'lsa (eski joylashuv) takrorlanmasin
-        val pools = symPools.getValue(pageNo).map { row -> if (hasQ) row.map { c -> if (c == "?") "\u00A6" else c } else row }
+        // 1-sahifada "?" aynan "!" tagida turadi (qatorlardagi tugmalar soni tilga qarab har xil)
+        val source = symPools.getValue(pageNo).toMutableList()
+        if (pageNo == 1) {
+            fun letters(r: Int) = base.keys.count { it.row == r && !it.isSpecial }
+            val below = source[3].toMutableList()
+            val at = (source[2].indexOf("!") - (letters(2) - letters(3)) / 2).coerceIn(0, maxOf(0, letters(3) - 1))
+            below.add(at.coerceAtMost(below.size), "?")
+            source[3] = below
+        }
+        val pools = source.map { row -> if (hasQ) row.map { c -> if (c == "?") "\u00A6" else c } else row }
         val used = IntArray(pools.size)
         val (toggleLabel, toggleCode) = symToggles.getValue(pageNo)
         val q = symQuestion.getValue(pageNo)
