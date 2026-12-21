@@ -27,6 +27,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import android.content.res.ColorStateList
 import com.yulemdokeyboard.AppStrings
+import com.yulemdokeyboard.StyledDialog
 import com.yulemdokeyboard.Ui
 import com.yulemdokeyboard.model.KeyData
 import com.yulemdokeyboard.model.KeyboardLayout
