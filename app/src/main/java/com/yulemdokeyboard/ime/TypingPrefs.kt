@@ -11,6 +11,12 @@ object TypingPrefs {
     fun setDict(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("dict", on).apply()
     fun setAuto(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("auto", on).apply()
 
+    /** Bir qo'l rejimi (standart holda yoqiq) va klaviatura qaysi tomonda turishi. */
+    fun oneHandOn(ctx: Context) = prefs(ctx).getBoolean("one_hand", true)
+    fun setOneHand(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("one_hand", on).apply()
+    fun oneHandLeft(ctx: Context) = prefs(ctx).getBoolean("one_hand_left", false)
+    fun setOneHandLeft(ctx: Context, left: Boolean) = prefs(ctx).edit().putBoolean("one_hand_left", left).apply()
+
     /** Nusxalanganlar tarixini saqlash (yoqiq/o'chiq). Parol maydonidan nusxalangan matn bundan qat'i nazar saqlanmaydi. */
     fun clipOn(ctx: Context) = prefs(ctx).getBoolean("clip", true)
     fun setClip(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("clip", on).apply()

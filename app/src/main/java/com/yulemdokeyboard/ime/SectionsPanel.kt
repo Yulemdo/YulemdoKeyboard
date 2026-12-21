@@ -10,7 +10,7 @@ import com.yulemdokeyboard.AppStrings
 import com.yulemdokeyboard.MediaAccess
 
 /** Uch nuqta tugmasi ochadigan "Bo'limlar" sahifasi (klaviatura o'rnida). */
-class SectionsPanel(context: Context, private val onBack: () -> Unit) : ScrollView(context) {
+class SectionsPanel(context: Context, private val onOneHand: () -> Unit, private val onBack: () -> Unit) : ScrollView(context) {
 
     private val d = resources.displayMetrics.density
     private val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -109,6 +109,14 @@ class SectionsPanel(context: Context, private val onBack: () -> Unit) : ScrollVi
                 }
             }
             box.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+        }
+        row(
+            tr("Bir qöl rejimi", "Режим одной руки", "One-handed mode", "Bir qol rejimi"),
+            tr("Klaviaturani bir tomonga suradi", "Сдвигает клавиатуру в сторону", "Moves the keyboard to one side", "Klaviaturanı bir tárepke jıljıtadı"),
+            TypingPrefs.oneHandOn(context)
+        ) {
+            TypingPrefs.setOneHand(context, it)
+            post { onOneHand() }
         }
         row(
             tr("Söz tavsiyalari", "Подсказки слов", "Word suggestions", "Sóz usınısları"),

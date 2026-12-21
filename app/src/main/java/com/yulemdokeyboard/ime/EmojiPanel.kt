@@ -501,7 +501,7 @@ class EmojiPanel(
                     alpha = 0.4f
                     gravity = Gravity.CENTER
                 }, GridLayout.LayoutParams().apply {
-                    width = resources.displayMetrics.widthPixels
+                    width = contentWidth()
                     height = (80 * dp).toInt()
                 })
             }
@@ -509,9 +509,15 @@ class EmojiPanel(
         return buildGridFromList(recent)
     }
 
+    private fun contentWidth(): Int {
+        val screen = resources.displayMetrics.widthPixels
+        val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        return if (TypingPrefs.oneHandOn(context) && !land) screen - (screen * 0.24f).toInt() else screen
+    }
+
     private fun buildGridFromList(list: List<String>): GridLayout {
         val columns = 8
-        val cellW = resources.displayMetrics.widthPixels / columns
+        val cellW = contentWidth() / columns
         val cellH = (40 * dp).toInt()
         val grid = GridLayout(context)
         grid.columnCount = columns

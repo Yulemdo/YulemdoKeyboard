@@ -115,6 +115,7 @@ class YulemdoInputMethodService : InputMethodService() {
         }
         val cs = toolCirclePx(land)
         toolIcons.forEach { v -> v.layoutParams?.let { it.width = cs; it.height = cs; v.layoutParams = it } }
+        applyOneHand()
         keyboardView.onOrientationChanged()
         panelHeightPx = keyboardView.desiredHeight(5)
         if (::emojiPanel.isInitialized && !searchMode) setEmojiPanelHeight(panelHeightPx)
@@ -390,7 +391,7 @@ class YulemdoInputMethodService : InputMethodService() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
         clipPanel.visibility = View.GONE
-        sectionsPanel = SectionsPanel(this) { hideEmoji() }
+        sectionsPanel = SectionsPanel(this, onOneHand = { applyOneHand() }) { hideEmoji() }
         sectionsPanel.visibility = View.GONE
         body.addView(sectionsPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeightPx))
         root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -400,9 +401,62 @@ class YulemdoInputMethodService : InputMethodService() {
         applySpaceLabel()
         showPage(Page.LETTERS)
         loadFont()
-        frame.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        oneHandRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        frame.addView(oneHandRow, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        applyOneHand()
         keyboardView.previewHost = frame
         frame.requestLayout()
+    }
+
+    // ===== Bir qo'l rejimi: klaviatura bir tomonga suriladi, bo'sh joyda kattalashtirish va tomon almashtirish tugmalari =====
+    private var oneHandRow: LinearLayout? = null
+
+    private fun applyOneHand() {
+        val row = oneHandRow ?: return
+        val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val on = TypingPrefs.oneHandOn(this) && !land
+        row.removeAllViews()
+        if (!on) {
+            row.addView(root, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            return
+        }
+        val left = TypingPrefs.oneHandLeft(this)
+        val d = resources.displayMetrics.density
+        val screen = resources.displayMetrics.widthPixels
+        val sideW = (screen * 0.24f).toInt()
+        val night = KeyboardView.isNight(this)
+        val side = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+            setBackgroundColor(android.graphics.Color.parseColor(if (night) "#3A3A3C" else "#D4D4D8"))
+            setPadding(0, 0, 0, (16 * d).toInt())
+        }
+        fun button(label: String, desc: String, onClick: () -> Unit) {
+            side.addView(android.widget.TextView(this).apply {
+                text = label
+                contentDescription = desc
+                textSize = 30f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(if (night) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
+                setOnClickListener {
+                    com.yulemdokeyboard.Haptics.tick(context)
+                    dismissPopups()
+                    onClick()
+                    // Bosilgan tugma o'z ro'yxatidan olinayotgani uchun keyingi kadrda qayta quriladi
+                    main.post { applyOneHand() }
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (64 * d).toInt()))
+        }
+        button("\u2922", "Full width") {
+            TypingPrefs.setOneHand(this, false)
+            if (::sectionsPanel.isInitialized && sectionsPanel.visibility == View.VISIBLE) sectionsPanel.refresh()
+        }
+        button(if (left) "\u203A" else "\u2039", "Switch side") { TypingPrefs.setOneHandLeft(this, !left) }
+
+        val keys = LinearLayout.LayoutParams(screen - sideW, ViewGroup.LayoutParams.WRAP_CONTENT)
+        val panel = LinearLayout.LayoutParams(sideW, ViewGroup.LayoutParams.MATCH_PARENT)
+        if (left) { row.addView(root, keys); row.addView(side, panel) }
+        else { row.addView(side, panel); row.addView(root, keys) }
     }
 
     // ===== Klaviatura tepasidagi panel: emoji, klaviatura almashtirish, nusxalanganlar, sozlamalar =====
