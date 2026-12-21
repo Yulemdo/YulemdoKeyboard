@@ -1,0 +1,6 @@
+uz.txt - o'zbekcha so'zlar (yangi alifbo), ko'p ishlatiladiganidan boshlab.
+Manbalar (ikkalasi ham GPL-3.0):
+  https://github.com/kaharjan/uzb-frequent-words  (so'zlar va tartibi)
+  https://github.com/u2b3k/uz-hunspell            (imlo tekshiruvi uchun)
+O'zgartirishlar: imlo bo'yicha saralandi, kirilldan yangi lotin alifbosiga o'girildi,
+90 000 so'zgacha qisqartirildi, ayrim joy nomlari qo'shildi.

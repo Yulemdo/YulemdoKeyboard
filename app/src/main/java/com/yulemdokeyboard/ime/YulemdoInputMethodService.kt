@@ -41,6 +41,17 @@ class YulemdoInputMethodService : InputMethodService() {
     private var searchMode = false
     private val searchQuery = StringBuilder()
     private var toolbarView: View? = null
+    private lateinit var toolbarIcons: LinearLayout
+    private lateinit var strip: SuggestionStrip
+    private lateinit var sectionsPanel: SectionsPanel
+    private var suggestionsAllowed = true           // parol, email, havola maydonlarida o'chiq
+    private var dismissedStart = -1                 // "<" bosilgan so'zning boshlanish joyi
+    private var lastCorrection: Pair<String, String>? = null   // (yozilgan, qo'yilgan + belgi)
+    private val rejected = HashSet<String>()        // qaytarilgan so'zlar qayta to'g'rilanmaydi
+    private var cached: Pair<String, SuggestEngine.Result>? = null
+    private var wanted = ""
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var panelHeightPx = 0
     private lateinit var fontIcon: IconView
     private var fontMenu: PopupWindow? = null
@@ -103,6 +114,7 @@ class YulemdoInputMethodService : InputMethodService() {
         panelHeightPx = keyboardView.desiredHeight(5)
         if (::emojiPanel.isInitialized && !searchMode) setEmojiPanelHeight(panelHeightPx)
         if (::clipPanel.isInitialized) clipPanel.applyBaseHeight(panelHeightPx)
+        if (::sectionsPanel.isInitialized) sectionsPanel.layoutParams?.let { it.height = panelHeightPx; sectionsPanel.layoutParams = it }
         root.requestLayout()
         if (::frame.isInitialized) frame.requestLayout()
     }
@@ -125,6 +137,7 @@ class YulemdoInputMethodService : InputMethodService() {
 
     override fun onDestroy() {
         dismissPopups()
+        worker.shutdown()
         try { clipManager?.removePrimaryClipChangedListener(clipListener) } catch (_: Exception) { }
         try {
             getSharedPreferences("yulemdo_app", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(themeListener)
@@ -172,8 +185,13 @@ class YulemdoInputMethodService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(KeyboardView.backgroundColorFor(this@YulemdoInputMethodService))
         }
+        strip = SuggestionStrip(this, onPick = { pickSuggestion(it) }, onClose = { closeStrip() })
+        val top = FrameLayout(this).apply { setBackgroundColor(KeyboardView.toolbarColorFor(this@YulemdoInputMethodService)) }
+        top.addView(buildToolbar(), FrameLayout.LayoutParams(-1, -1))
+        top.addView(strip, FrameLayout.LayoutParams(-1, -1))
+        toolbarView = top
         root.addView(
-            buildToolbar(),
+            top,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ((if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 34 else 44) * resources.displayMetrics.density).toInt())
         )
         panelHeightPx = keyboardView.desiredHeight(5)
@@ -198,6 +216,9 @@ class YulemdoInputMethodService : InputMethodService() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
         clipPanel.visibility = View.GONE
+        sectionsPanel = SectionsPanel(this) { hideEmoji() }
+        sectionsPanel.visibility = View.GONE
+        body.addView(sectionsPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, panelHeightPx))
         root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         emojiPanel.visibility = View.GONE
 
@@ -237,7 +258,6 @@ class YulemdoInputMethodService : InputMethodService() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(KeyboardView.toolbarColorFor(this@YulemdoInputMethodService))
         }
         fun addCell(v: View) {
             val cell = FrameLayout(this)
@@ -276,7 +296,8 @@ class YulemdoInputMethodService : InputMethodService() {
         refreshFontIcon()
         btn(IconView.Type.CLIPBOARD) { if (clipPanel.visibility == View.VISIBLE) hideEmoji() else showClipboard() }
         btn(IconView.Type.GEAR) { openApp(MainActivity::class.java) }
-        toolbarView = bar
+        btn(IconView.Type.MORE) { if (sectionsPanel.visibility == View.VISIBLE) hideEmoji() else showSections() }
+        toolbarIcons = bar
         return bar
     }
 
@@ -476,6 +497,17 @@ class YulemdoInputMethodService : InputMethodService() {
         applySpaceLabel()
         showPage(Page.LETTERS)
         loadFont()
+        suggestionsAllowed = allowsSuggestions(info)
+        lastCorrection = null
+        dismissedStart = -1
+        rejected.clear()
+        if (TypingPrefs.dictOn(this)) Dictionary.get(this, lang)
+        refreshSuggestions()
+    }
+
+    override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        refreshSuggestions()
     }
 
     /**
@@ -620,6 +652,8 @@ class YulemdoInputMethodService : InputMethodService() {
         loadFont()
         applySpaceLabel()
         if (page == Page.LETTERS) showPage(Page.LETTERS)
+        lastCorrection = null
+        refreshSuggestions()
     }
 
     private var langOverlay: LangOverlay? = null
@@ -726,7 +760,18 @@ class YulemdoInputMethodService : InputMethodService() {
         return true
     }
 
+    private fun showSections() {
+        hideStrip()
+        sectionsPanel.refresh()
+        keyboardView.visibility = View.GONE
+        emojiPanel.visibility = View.GONE
+        clipPanel.visibility = View.GONE
+        sectionsPanel.visibility = View.VISIBLE
+    }
+
     private fun showEmoji() {
+        hideStrip()
+        sectionsPanel.visibility = View.GONE
         keyboardView.visibility = View.GONE
         clipPanel.visibility = View.GONE
         emojiPanel.visibility = View.VISIBLE
@@ -734,6 +779,8 @@ class YulemdoInputMethodService : InputMethodService() {
 
     private fun showClipboard() {
         captureClip()
+        hideStrip()
+        sectionsPanel.visibility = View.GONE
         clipPanel.setLang(lang)
         keyboardView.visibility = View.GONE
         emojiPanel.visibility = View.GONE
@@ -745,13 +792,139 @@ class YulemdoInputMethodService : InputMethodService() {
         if (searchMode) leaveSearchMode()
         emojiPanel.visibility = View.GONE
         if (::clipPanel.isInitialized) clipPanel.visibility = View.GONE
+        if (::sectionsPanel.isInitialized) sectionsPanel.visibility = View.GONE
         keyboardView.visibility = View.VISIBLE
+        refreshSuggestions()
     }
 
     private fun syncShift() {
         keyboardView.shiftOn = shiftOn
         keyboardView.capsLock = capsLock
         keyboardView.invalidate()
+    }
+
+    // ===== Lug'at va avto to'g'rilash =====
+    private fun allowsSuggestions(info: EditorInfo?): Boolean {
+        val type = info?.inputType ?: return false
+        if (type and android.text.InputType.TYPE_MASK_CLASS != android.text.InputType.TYPE_CLASS_TEXT) return false
+        if (type and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0) return false
+        return (type and android.text.InputType.TYPE_MASK_VARIATION) !in setOf(
+            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            android.text.InputType.TYPE_TEXT_VARIATION_URI
+        )
+    }
+
+    private fun dictActive() = suggestionsAllowed && !searchMode && fontStyle == null &&
+        Dictionary.supports(lang) && TypingPrefs.dictOn(this)
+
+    private fun isWordChar(c: Char) = c.isLetter() || c == '\'' || c == '\u2019' || c == '\u2018' || c == '\u02BB' || c == '\u02BC'
+
+    /** Kursor oldidagi so'z. So'z o'rtasida yoki matn belgilangan bo'lsa - bo'sh. */
+    private fun currentWord(): String {
+        val ic = currentInputConnection ?: return ""
+        if (!ic.getSelectedText(0).isNullOrEmpty()) return ""
+        if (ic.getTextAfterCursor(1, 0)?.firstOrNull()?.let { isWordChar(it) } == true) return ""
+        val before = ic.getTextBeforeCursor(48, 0)?.toString() ?: return ""
+        val word = before.takeLastWhile { isWordChar(it) }
+        // raqam yoki "@", "#" ga yopishgan bo'lak so'z hisoblanmaydi
+        val prev = before.dropLast(word.length).lastOrNull()
+        if (prev != null && (prev.isDigit() || prev == '@' || prev == '#' || prev == '_')) return ""
+        return word.trimStart('\'', '\u2018', '\u2019')
+    }
+
+    private fun wordStart(word: String): Int {
+        val ic = currentInputConnection ?: return -1
+        val text = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) ?: return -1
+        return text.startOffset + text.selectionStart - word.length
+    }
+
+    private fun hideStrip() {
+        wanted = ""
+        if (!::strip.isInitialized) return
+        strip.hide()
+        toolbarIcons.visibility = View.VISIBLE
+    }
+
+    private fun closeStrip() {
+        dismissedStart = wordStart(currentWord())
+        hideStrip()
+    }
+
+    private fun refreshSuggestions() {
+        if (!::strip.isInitialized || !::keyboardView.isInitialized || keyboardView.visibility != View.VISIBLE) return
+        val word = if (dictActive()) currentWord() else ""
+        if (word.isEmpty()) { dismissedStart = -1; hideStrip(); return }
+        if (dismissedStart >= 0 && wordStart(word) == dismissedStart) { hideStrip(); return }
+        dismissedStart = -1
+        val engine = Dictionary.get(this, lang) ?: return
+        wanted = word
+        cached?.let { if (it.first == lang + word) { showStrip(word, it.second); return } }
+        val key = lang + word
+        worker.execute {
+            val result = engine.suggest(word)
+            main.post {
+                if (wanted != word) return@post
+                cached = key to result
+                showStrip(word, result)
+            }
+        }
+    }
+
+    private fun showStrip(word: String, result: SuggestEngine.Result) {
+        val auto = TypingPrefs.autoOn(this) && result.correction != null && SuggestEngine.unify(word.lowercase()) !in rejected
+        toolbarIcons.visibility = View.INVISIBLE
+        strip.show(word, result.list, auto, KeyboardView.isNight(this))
+    }
+
+    private fun pickSuggestion(s: String) {
+        val ic = currentInputConnection ?: return
+        com.yulemdokeyboard.Haptics.tick(this)
+        val word = currentWord()
+        if (word.isEmpty()) return
+        // chapdagi (yozilgan) so'z tanlansa - u boshqa to'g'rilanmaydi
+        if (s == word) rejected.add(SuggestEngine.unify(word.lowercase()))
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(word.length, 0)
+        ic.commitText("$s ", 1)
+        ic.endBatchEdit()
+        lastCorrection = null
+        resetTyping()
+        hideStrip()
+    }
+
+    /** Probel / tinish belgisi oldidan: kerak bo'lsa so'zni to'g'rilaydi. end - so'zdan keyin yoziladigan belgi. */
+    private fun autoCorrect(end: String) {
+        lastCorrection = null
+        if (!dictActive() || !TypingPrefs.autoOn(this)) return
+        val ic = currentInputConnection ?: return
+        val word = currentWord()
+        if (word.length < 2 || SuggestEngine.unify(word.lowercase()) in rejected) return
+        if (dismissedStart >= 0 && wordStart(word) == dismissedStart) return
+        if (word.all { !it.isLowerCase() }) return   // qisqartmalar (BMT, AQŞ)
+        val engine = Dictionary.get(this, lang) ?: return
+        val result = cached?.takeIf { it.first == lang + word }?.second ?: engine.suggest(word)
+        val fix = result.correction ?: return
+        ic.deleteSurroundingText(word.length, 0)
+        ic.commitText(fix, 1)
+        lastCorrection = word to (fix + end)
+    }
+
+    /** To'g'rilashdan keyin darhol o'chirish bosilsa - yozilgan so'z qaytadi. */
+    private fun undoCorrection(): Boolean {
+        val (typed, put) = lastCorrection ?: return false
+        lastCorrection = null
+        val ic = currentInputConnection ?: return false
+        if (ic.getTextBeforeCursor(put.length, 0)?.toString() != put) return false
+        rejected.add(SuggestEngine.unify(typed.lowercase()))
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(put.length, 0)
+        ic.commitText(typed + put.last(), 1)
+        ic.endBatchEdit()
+        return true
     }
 
     // ===== Yozish =====
@@ -827,8 +1000,10 @@ class YulemdoInputMethodService : InputMethodService() {
         if (searchMode && handleSearchKey(key)) return
         val ic = currentInputConnection ?: return
         when (key.code) {
-            SpecialCodes.BACKSPACE -> { deleteBackward(); resetTyping() }
+            SpecialCodes.BACKSPACE -> { if (!undoCorrection()) deleteBackward(); resetTyping() }
             SpecialCodes.ENTER -> {
+                autoCorrect("")
+                lastCorrection = null
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
                 resetTyping()
@@ -851,9 +1026,10 @@ class YulemdoInputMethodService : InputMethodService() {
             SpecialCodes.LANG_SWITCH -> cycleLanguage()
             SpecialCodes.LANG_PICKER -> showLangMenu()
             SpecialCodes.EMOJI, "\uD83D\uDE42" -> showEmoji()
-            SpecialCodes.SPACE -> { ic.commitText(" ", 1); resetTyping() }
+            SpecialCodes.SPACE -> { autoCorrect(" "); ic.commitText(" ", 1); resetTyping() }
             else -> {
                 val text = if (shiftOn) key.code.uppercase() else key.code
+                if (text.length == 1 && text[0] in ".,!?;:") autoCorrect(text) else lastCorrection = null
                 commitWithDigraphCheck(ic, text)
                 if (shiftOn && !capsLock) {
                     shiftOn = false
@@ -861,5 +1037,6 @@ class YulemdoInputMethodService : InputMethodService() {
                 }
             }
         }
+        refreshSuggestions()
     }
 }

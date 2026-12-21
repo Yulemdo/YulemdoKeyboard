@@ -23,7 +23,7 @@ class IconView(
 
     enum class Type {
         SMILE, KEYBOARD, CLIPBOARD, GEAR, PIN, CLOSE, TRASH, CHECK, FONT,
-        CLOCK, HAND, PAW, FOOD, BALL, CAR, BULB, HEART, FLAG, BACKSPACE, SEARCH
+        CLOCK, HAND, PAW, FOOD, BALL, CAR, BULB, HEART, FLAG, BACKSPACE, SEARCH, MORE
     }
 
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -190,6 +190,11 @@ class IconView(
                 canvas.drawPath(b, stroke)
                 canvas.drawLine(12.2f, 9.2f, 17.2f, 14.8f, stroke)
                 canvas.drawLine(17.2f, 9.2f, 12.2f, 14.8f, stroke)
+            }
+            Type.MORE -> {
+                canvas.drawCircle(12f, 5f, 2f, fill)
+                canvas.drawCircle(12f, 12f, 2f, fill)
+                canvas.drawCircle(12f, 19f, 2f, fill)
             }
             Type.SEARCH -> {
                 canvas.drawCircle(10.5f, 10.5f, 6.5f, stroke)
