@@ -721,7 +721,12 @@ class YulemdoInputMethodService : InputMethodService() {
         frame.addView(ov, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ovH, Gravity.TOP or Gravity.START))
         keyboardView.langMenuMove = { rx, ry -> ov.hover(rx, ry) }
         ov.holding = true   // barmoq ko'tarilmaguncha oyna yopilmaydi
-        keyboardView.langMenuRelease = { _, _ -> ov.clearHover(); ov.onFingerUp() }   // oyna ochiq qoladi
+        ov.fingerStillDown = { ::keyboardView.isInitialized && keyboardView.isLangMenuHeld() }
+        keyboardView.langMenuRelease = { rx, _ ->
+            ov.clearHover()
+            // rx < 0 - teginish bekor qilindi (barmoq hali bosilgan bo'lishi mumkin): oyna yopilmaydi
+            if (rx < 0f) ov.onTouchCancelled() else ov.onFingerUp()
+        }
     }
 
     // ===== Emoji qidiruvi =====

@@ -545,6 +545,8 @@ class KeyboardView @JvmOverloads constructor(
     var langMenuMove: ((Float, Float) -> Unit)? = null
     var langMenuRelease: ((Float, Float) -> Unit)? = null
     private var langMenuActive = false
+    /** Til menyusini ochgan barmoq hali globusni bosib turibdimi. */
+    fun isLangMenuHeld() = langMenuActive
     fun keyRectFor(code: String): RectF? = keyRects.entries.firstOrNull { it.key.code == code }?.value
 
     private var longPressConsumed = false   // uzoq bosishda raqam yozilib bo'lsa, qo'yib yuborganda qayta yozilmaydi

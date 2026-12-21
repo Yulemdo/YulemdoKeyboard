@@ -78,8 +78,22 @@ class LangOverlay(
     /** Globusdan barmoq ko'tarilganda chaqiriladi (yoki teginish bekor bo'lganda). */
     fun onFingerUp() {
         holding = false
+        cancelledHold = false
         releasedAt = SystemClock.uptimeMillis()
     }
+
+    /**
+     * Globusdagi teginish tizim tomonidan bekor qilindi (ACTION_CANCEL), lekin barmoq hali bosilgan bo'lishi mumkin.
+     * Bunda "ushlab turish" tugamaydi: oyna faqat barmoq haqiqatan ko'tarilib, YANGI bosish (DOWN + UP) bo'lgandagina yopiladi.
+     */
+    fun onTouchCancelled() {
+        cancelledHold = true
+    }
+
+    /** KeyboardView hali globusni ushlab turgan bo'lsa true qaytaradi (IME o'rnatadi). */
+    var fingerStillDown: () -> Boolean = { false }
+    private var cancelledHold = false
+    private val openedAt = SystemClock.uptimeMillis()
     private var hovered: TextView? = null
     private var anim: ValueAnimator? = null
     private var p = 0f          // 0 = panel yashirin (tepada), 1 = to'liq tushgan
@@ -442,13 +456,22 @@ class LangOverlay(
     fun clearHover() = hover(-1f, -1f)
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (closing || holding) return true
+        if (closing) return true
+        // Barmoq globusda bosilgan turganda (yoki ushlab turish bekor qilingan, lekin yangi bosish hali boshlanmagan) hech qachon yopilmaydi
+        if (cancelledHold && event.actionMasked == MotionEvent.ACTION_DOWN && !fingerStillDown()) {
+            // Eski barmoq ko'tarilgan, bu - yangi bosish
+            cancelledHold = false
+            holding = false
+            releasedAt = 0L
+        }
+        if (holding || cancelledHold || fingerStillDown()) { downSeen = false; return true }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> downSeen = true
             MotionEvent.ACTION_CANCEL -> downSeen = false
             MotionEvent.ACTION_UP -> {
                 // Globusdan ko'tarilgan barmoqning "UP"i yoki yangi bosishsiz kelgan UP oynani yopmasin
-                if (!downSeen || SystemClock.uptimeMillis() - releasedAt < 300L) { downSeen = false; return true }
+                if (!downSeen || SystemClock.uptimeMillis() - releasedAt < 300L ||
+                    SystemClock.uptimeMillis() - openedAt < 400L) { downSeen = false; return true }
                 downSeen = false
                 val tv = chipAt(event.rawX, event.rawY)
                 val lang = chips.firstOrNull { it.second === tv }?.first
