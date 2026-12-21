@@ -30,6 +30,17 @@
             android:exported="false"
             android:label="Klaviatura muharriri" />
 
+        <!-- Nusxalanganlar tarixidagi rasmlarni boshqa ilovalarga qo'yish uchun -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.clipimages"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/clip_paths" />
+        </provider>
+
         <service
             android:name=".ime.YulemdoInputMethodService"
             android:label="@string/ime_label"
