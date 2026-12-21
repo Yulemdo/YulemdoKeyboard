@@ -75,6 +75,10 @@ class KeyboardView @JvmOverloads constructor(
         }
 
     var onKeyPressed: ((KeyData) -> Unit)? = null
+
+    /** true - tugma bosib turilgani uchun takror yozilmoqda (xizmat og'ir ishlarni o'tkazib yuboradi). */
+    @Volatile var repeating = false
+        private set
     var shiftOn = false
     var capsLock = false
     var highlightCode: String? = null   // tanlangan tab (emoji paneli) uchun olovrang ajratish
@@ -778,9 +782,12 @@ class KeyboardView @JvmOverloads constructor(
             if (!repeatsOnHold(k) || langMenuActive) return
             longPressConsumed = true            // qo'yib yuborganda yana bir marta yozilmasin
             hidePreview()
-            onKeyPressed?.invoke(k)
+            repeating = true
+            try { onKeyPressed?.invoke(k) } finally { repeating = false }
             repeatCount++
-            repeatHandler.postDelayed(this, when { repeatCount > 30 -> 20L; repeatCount > 10 -> 30L; else -> 45L })
+            val base = when { repeatCount > 30 -> 20L; repeatCount > 10 -> 30L; else -> 45L }
+            // Space'da har takrorda matn maydoniga bir nechta so'rov ketadi: oraliqni kattaroq qilamiz (qotmasin)
+            repeatHandler.postDelayed(this, if (k.code == SpecialCodes.SPACE) maxOf(base, 70L) else base)
         }
     }
 

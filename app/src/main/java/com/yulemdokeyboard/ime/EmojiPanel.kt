@@ -218,12 +218,12 @@ class EmojiPanel(
         list.forEach { e ->
             val tv = TextView(context).apply {
                 text = e
-                textSize = 26f
+                textSize = 22f
                 gravity = Gravity.CENTER
                 setOnClickListener { selectEmoji(e) }
                 bindSkins(this, e)
             }
-            resultsRow.addView(tv, LayoutParams((48 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+            resultsRow.addView(tv, LayoutParams((42 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         }
     }
 
@@ -451,9 +451,9 @@ class EmojiPanel(
                 orientation = HORIZONTAL
                 repeat(columns) {
                     addView(TextView(context).apply {
-                        textSize = 26f
+                        textSize = 21f
                         gravity = Gravity.CENTER
-                    }, LayoutParams(0, (46 * dp).toInt(), 1f))
+                    }, LayoutParams(0, (40 * dp).toInt(), 1f))
                 }
             }
             val list = item as List<*>
@@ -503,13 +503,13 @@ class EmojiPanel(
     private fun buildGridFromList(list: List<String>): GridLayout {
         val columns = 8
         val cellW = resources.displayMetrics.widthPixels / columns
-        val cellH = (46 * dp).toInt()
+        val cellH = (40 * dp).toInt()
         val grid = GridLayout(context)
         grid.columnCount = columns
         list.forEach { e ->
             val tv = TextView(context)
             tv.text = e
-            tv.textSize = 26f
+            tv.textSize = 21f
             tv.gravity = Gravity.CENTER
             tv.setOnClickListener { selectEmoji(e) }
             bindSkins(tv, e)

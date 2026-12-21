@@ -1053,7 +1053,7 @@ class YulemdoInputMethodService : InputMethodService() {
         if (dismissedStart >= 0 && wordStart(word) == dismissedStart) return
         if (word.all { !it.isLowerCase() }) return   // qisqartmalar (BMT, AQŞ)
         val engine = Dictionary.get(this, lang) ?: return
-        val result = cached?.takeIf { it.first == lang + word }?.second ?: engine.suggest(word)
+        val result = cached?.takeIf { it.first == lang + word }?.second ?: engine.suggest(word, 3)
         val fix = result.correction ?: return
         ic.deleteSurroundingText(word.length, 0)
         ic.commitText(fix, 1)
@@ -1244,7 +1244,16 @@ class YulemdoInputMethodService : InputMethodService() {
             SpecialCodes.LANG_SWITCH -> cycleLanguage()
             SpecialCodes.LANG_PICKER -> showLangMenu()
             SpecialCodes.EMOJI, "\uD83D\uDE42" -> showEmoji()
-            SpecialCodes.SPACE -> { autoCorrect(" "); ic.commitText(" ", 1); resetTyping(); maybeAutoCapitalize() }
+            SpecialCodes.SPACE -> {
+                if (keyboardView.repeating) {
+                    // Space bosib turilgan: faqat probel yoziladi (to'g'rilash, bosh harf tekshiruvi va lug'at so'rovlari yo'q)
+                    lastCorrection = null
+                    ic.commitText(" ", 1)
+                    lastChar = ' '; lastLen = 1; lastOut = " "; lastDigraph = null
+                } else {
+                    autoCorrect(" "); ic.commitText(" ", 1); resetTyping(); maybeAutoCapitalize()
+                }
+            }
             else -> {
                 val text = if (shiftOn) key.code.uppercase() else key.code
                 if (text.length == 1 && text[0] in ".,!?;:") autoCorrect(text) else lastCorrection = null
