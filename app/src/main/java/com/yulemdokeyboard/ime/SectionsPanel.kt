@@ -6,7 +6,6 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.widget.SwitchCompat
 import com.yulemdokeyboard.AppStrings
 
 /** Uch nuqta tugmasi ochadigan "Bo'limlar" sahifasi (klaviatura o'rnida). */
@@ -47,16 +46,44 @@ class SectionsPanel(context: Context, private val onBack: () -> Unit) : ScrollVi
         }, LinearLayout.LayoutParams(-1, px(48)))
 
         fun row(title: String, hint: String, on: Boolean, set: (Boolean) -> Unit) {
-            val sw = SwitchCompat(context).apply {
+            var checked = on
+            val label = TextView(context).apply {
                 text = "$title\n$hint"
                 textSize = 15f
                 setTextColor(fg)
-                isChecked = on
+            }
+            // Kalit o'zimiz chizamiz: xizmat oynasida AppCompat mavzusi yo'q, SwitchCompat u yerda ishlamaydi
+            val knob = android.view.View(context)
+            val track = android.widget.FrameLayout(context).apply {
+                addView(knob, android.widget.FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER_VERTICAL).apply {
+                    leftMargin = px(3)
+                })
+            }
+            fun oval(color: Int) = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 100 * d
+                setColor(color)
+            }
+            fun paint(animate: Boolean) {
+                track.background = oval(if (checked) fg else Color.parseColor("#808080"))
+                knob.background = oval(if (night) Color.BLACK else Color.WHITE)
+                val x = if (checked) 20 * d else 0f
+                if (animate) knob.animate().translationX(x).setDuration(140).start() else knob.translationX = x
+            }
+            paint(false)
+            val line = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 setPadding(px(14), px(10), px(14), px(10))
                 background = com.yulemdokeyboard.WarmBg(night, 16 * d, d)
-                setOnCheckedChangeListener { _, v -> set(v) }
+                addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(track, LinearLayout.LayoutParams(px(46), px(26)).apply { leftMargin = px(10) })
+                setOnClickListener {
+                    checked = !checked
+                    set(checked)
+                    paint(true)
+                }
             }
-            box.addView(sw, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+            box.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
         }
         row(
             tr("Luğat", "Словарь", "Dictionary", "Sózlik"),
