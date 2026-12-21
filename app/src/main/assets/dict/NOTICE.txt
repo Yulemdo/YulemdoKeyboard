@@ -4,3 +4,14 @@ Manbalar (ikkalasi ham GPL-3.0):
   https://github.com/u2b3k/uz-hunspell            (imlo tekshiruvi uchun)
 O'zgartirishlar: imlo bo'yicha saralandi, kirilldan yangi lotin alifbosiga o'girildi,
 90 000 so'zgacha qisqartirildi, ayrim joy nomlari qo'shildi.
+
+en.txt - ingliz so'zlari (60 000 ta, chastota bo'yicha tartiblangan).
+Manba: wordfreq (https://github.com/rspeer/wordfreq), ma'lumotlari CC BY-SA 4.0.
+O'zgartirishlar: faqat lotin harflaridan iborat so'zlar va oddiy qisqartmalar (don't, it's) qoldirildi.
+
+kaa.txt - qoraqalpoq so'zlari (lotin, 2016 imlosi: á ǵ í ń ó ú), ko'p ishlatiladiganidan boshlab.
+Manbalar:
+  https://github.com/apertium/apertium-kaa  (dev/wiki.txt - Vikipediya matni, GPL-3.0)
+  https://github.com/shagalalab/sozlik-android  (sozlik.json so'z boshlari, MIT, (c) 2018 Shag'ala Lab)
+O'zgartirishlar: eski apostrofli imlo (a' g' n' o' u' ı) yangi harflarga o'girildi (á ǵ ń ó ú í),
+so'zlar chastotasi bo'yicha tartiblandi, kamida 3 marta uchragan so'zlar va lug'at so'z boshlari olindi.

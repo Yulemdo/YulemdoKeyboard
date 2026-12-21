@@ -5,7 +5,7 @@ package com.yulemdokeyboard.ime
  * words - ko'p ishlatiladiganidan boshlab tartiblangan ro'yxat.
  * Qidiruv "kalit" bo'yicha: ö=o, ğ=g, ş=s, ç=c, tutuq belgisi hisobga olinmaydi.
  */
-class SuggestEngine(words: List<String>) {
+class SuggestEngine(words: List<String>, private val suffixes: List<String> = UZ_SUFFIXES) {
 
     private val byRank: Array<String> = words.toTypedArray()
     private val keys: Array<String> = Array(byRank.size) { fold(byRank[it]) }
@@ -20,7 +20,7 @@ class SuggestEngine(words: List<String>) {
     private fun knownStem(w: String, depth: Int): Boolean {
         if (w in known) return true
         if (depth >= 3) return false
-        return SUFFIXES.any { s -> w.length - s.length >= 3 && w.endsWith(s) && knownStem(w.dropLast(s.length), depth + 1) }
+        return suffixes.any { s -> w.length - s.length >= 3 && w.endsWith(s) && knownStem(w.dropLast(s.length), depth + 1) }
     }
 
     /** list - eng mos so'zlar (ko'pi bilan [limit]); correction - avto to'g'rilash uchun so'z (yoki null). */
@@ -128,6 +128,9 @@ class SuggestEngine(words: List<String>) {
             for (c in s.lowercase()) when (c) {
                 'ў' -> sb.append('у'); 'қ' -> sb.append('к'); 'ғ' -> sb.append('г'); 'ҳ' -> sb.append('х'); 'ё' -> sb.append('е')
                 'ö' -> sb.append('o'); 'ğ' -> sb.append('g'); 'ş' -> sb.append('s'); 'ç' -> sb.append('c')
+                // Qoraqalpoq va ingliz: á ǵ í ı ń ó ú é belgisiz harfga tenglashtiriladi
+                'á' -> sb.append('a'); 'ǵ' -> sb.append('g'); 'í', 'ı' -> sb.append('i'); 'ń' -> sb.append('n')
+                'ó' -> sb.append('o'); 'ú' -> sb.append('u'); 'é' -> sb.append('e')
                 '\'', '\u02BC', '\u02BB', '\u2019', '\u2018', '`' -> {}
                 else -> sb.append(c)
             }
@@ -147,13 +150,30 @@ class SuggestEngine(words: List<String>) {
             'c' to "xvf", 'v' to "cbg", 'b' to "vnh", 'n' to "bmj", 'm' to "nk"
         )
 
-        private val SUFFIXES = listOf(
+        /** O'zbek (lotin va kirill) qo'shimchalari. */
+        val UZ_SUFFIXES = listOf(
             "lar", "ning", "ni", "ga", "ka", "qa", "da", "dan", "im", "ing", "i", "si", "imiz", "ingiz", "miz", "ngiz",
             "m", "ng", "dek", "day", "gi", "mi", "çi", "ku", "yu", "dir", "lik", "li", "siz", "man", "san", "di",
             "gan", "yapti", "yapman", "moqda", "sa", "sak", "ydi", "adi", "ib", "gina", "cha", "ça",
             "лар", "нинг", "ни", "га", "ка", "қа", "да", "дан", "им", "инг", "и", "си", "имиз", "ингиз", "миз", "нгиз",
             "м", "нг", "дек", "дай", "ги", "ми", "чи", "ку", "ю", "дир", "лик", "ли", "сиз", "ман", "сан", "ди",
             "ган", "япти", "япман", "моқда", "са", "сак", "йди", "ади", "иб", "гина", "ча"
+        )
+    
+        /** Ingliz qo'shimchalari (tutuq belgisi unify() dan keyingi shaklda). */
+        val EN_SUFFIXES = listOf(
+            "s", "es", "ed", "d", "ing", "ly", "er", "ers", "est", "ness", "ment", "ments", "able", "ful", "less",
+            "\u02BCs", "\u02BCll", "\u02BCre", "\u02BCve", "\u02BCd"
+        )
+
+        /** Qoraqalpoq (lotin) qo'shimchalari: á ǵ í ń ó ú harflari bilan, unli uyg'unligi hisobga olingan. */
+        val KAA_SUFFIXES = listOf(
+            "lar", "ler", "dar", "der", "tar", "ter",
+            "díń", "diń", "tíń", "tiń", "níń", "niń", "dí", "di", "tí", "ti", "ní", "ni",
+            "ǵa", "ge", "qa", "ke", "na", "ne", "da", "de", "ta", "te", "dan", "den", "tan", "ten", "nan", "nen",
+            "ím", "im", "íń", "iń", "ímíz", "imiz", "íńíz", "ińiz", "sí", "si",
+            "líq", "lik", "shí", "shi", "síz", "siz", "lí", "li", "law", "lew", "ǵan", "gen", "qan", "ken",
+            "atír", "adí", "edi", "pen", "ben"
         )
     }
 }

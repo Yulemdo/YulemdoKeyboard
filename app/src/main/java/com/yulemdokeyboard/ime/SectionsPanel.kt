@@ -111,7 +111,7 @@ class SectionsPanel(context: Context, private val onBack: () -> Unit) : ScrollVi
         }
         row(
             tr("Söz tavsiyalari", "Подсказки слов", "Word suggestions", "Sóz usınısları"),
-            tr("Yozayotganingizda mos özbekça sözlarni taklif qiladi", "Предлагает узбекские слова, пока вы печатаете", "Suggests Uzbek words as you type", "Jazıp atırǵanda ózbekshe sózlerdi usınadı"),
+            tr("Yozayotganingizda mos sözlarni taklif qiladi", "Предлагает слова, пока вы печатаете", "Suggests words as you type", "Jazıp atırǵanda sáykes sózlerdi usınadı"),
             TypingPrefs.dictOn(context)
         ) { TypingPrefs.setDict(context, it) }
         row(
