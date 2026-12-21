@@ -10,4 +10,8 @@ object TypingPrefs {
     fun autoOn(ctx: Context) = prefs(ctx).getBoolean("auto", true)
     fun setDict(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("dict", on).apply()
     fun setAuto(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("auto", on).apply()
+
+    /** Nusxalanganlar tarixini saqlash (yoqiq/o'chiq). Parol maydonidan nusxalangan matn bundan qat'i nazar saqlanmaydi. */
+    fun clipOn(ctx: Context) = prefs(ctx).getBoolean("clip", true)
+    fun setClip(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("clip", on).apply()
 }

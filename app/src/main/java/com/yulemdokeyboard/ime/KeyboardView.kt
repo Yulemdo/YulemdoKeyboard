@@ -18,6 +18,7 @@ import android.util.TypedValue
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import com.yulemdokeyboard.model.KeyData
 import com.yulemdokeyboard.model.KeyboardLayout
 import com.yulemdokeyboard.model.SpecialCodes
@@ -82,6 +83,9 @@ class KeyboardView @JvmOverloads constructor(
     // Bunday tugmalar raqam ishorasini olmaydi, raqamlar qolgan harflarga bittadan suriladi.
     var altKeys: Map<String, String> = emptyMap()
     var spaceBadge = ""                 // til nomi yonidagi belgi (masalan V3)
+    // EditorInfo.IME_ACTION_* qiymati: Enter tugmasi ikonkasi shu amalga mos chiziladi (qidiruv, yuborish, tayyor ...)
+    var enterAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED
+        set(value) { field = value; invalidate() }
 
     private val dp = resources.displayMetrics.density
     private val sp = resources.displayMetrics.scaledDensity
@@ -485,6 +489,16 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     private fun drawEnter(c: Canvas, cx: Float, cy: Float) {
+        when (enterAction) {
+            EditorInfo.IME_ACTION_SEARCH -> drawEnterSearch(c, cx, cy)
+            EditorInfo.IME_ACTION_DONE -> drawEnterDone(c, cx, cy)
+            EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_SEND, EditorInfo.IME_ACTION_NEXT -> drawEnterArrow(c, cx, cy)
+            else -> drawEnterReturn(c, cx, cy)
+        }
+    }
+
+    /** Odatdagi "qator tashlash" ikonkasi (yangi qator / aniq amal yo'q maydonlar uchun). */
+    private fun drawEnterReturn(c: Canvas, cx: Float, cy: Float) {
         val w = 9f * dp
         val h = 6f * dp
         val p = Path().apply {
@@ -500,6 +514,31 @@ class KeyboardView @JvmOverloads constructor(
             lineTo(cx - w + a, cy + h * 0.4f + a)
         }
         c.drawPath(head, iconStroke)
+    }
+
+    /** Qidiruv maydoni (IME_ACTION_SEARCH) uchun lupa ikonkasi. */
+    private fun drawEnterSearch(c: Canvas, cx: Float, cy: Float) {
+        val r = 6f * dp
+        val ox = cx - 1.5f * dp
+        val oy = cy - 1.5f * dp
+        c.drawCircle(ox, oy, r, iconStroke)
+        val a = r * 0.72f
+        c.drawLine(ox + a, oy + a, cx + 6.5f * dp, cy + 6.5f * dp, iconStroke)
+    }
+
+    /** "Tayyor" (IME_ACTION_DONE) uchun belgi (check) ikonkasi. */
+    private fun drawEnterDone(c: Canvas, cx: Float, cy: Float) {
+        c.drawLine(cx - 7.5f * dp, cy, cx - 2f * dp, cy + 5.5f * dp, iconStroke)
+        c.drawLine(cx - 2f * dp, cy + 5.5f * dp, cx + 7.5f * dp, cy - 6f * dp, iconStroke)
+    }
+
+    /** "O'tish / Yuborish / Keyingisi" (GO, SEND, NEXT) uchun o'ngga qaragan o'q. */
+    private fun drawEnterArrow(c: Canvas, cx: Float, cy: Float) {
+        val w = 8.5f * dp
+        c.drawLine(cx - w, cy, cx + w, cy, iconStroke)
+        val a = 5f * dp
+        c.drawLine(cx + w - a, cy - a, cx + w, cy, iconStroke)
+        c.drawLine(cx + w - a, cy + a, cx + w, cy, iconStroke)
     }
 
     private fun drawGlobe(c: Canvas, cx: Float, cy: Float) {

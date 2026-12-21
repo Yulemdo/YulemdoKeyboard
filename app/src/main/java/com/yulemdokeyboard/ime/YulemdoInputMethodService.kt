@@ -29,7 +29,7 @@ import com.yulemdokeyboard.model.SpecialCodes
 
 class YulemdoInputMethodService : InputMethodService() {
 
-    private enum class Page { LETTERS, SYM1, SYM2, SYM3 }
+    private enum class Page { LETTERS, SYM1, SYM2, SYM3, NUMBER, PHONE }
 
     private lateinit var root: LinearLayout
     private lateinit var frame: FrameLayout   // root + til oynasi (overlay) shu yerda
@@ -58,6 +58,8 @@ class YulemdoInputMethodService : InputMethodService() {
     private var lastLen = 1
     private var clipManager: android.content.ClipboardManager? = null
     private val clipListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { captureClip() }
+    private var editorInfo: EditorInfo? = null      // joriy maydonning imeOptions/inputType'i (Enter amali, avto bosh harf uchun)
+    private var capSentences = false                // maydon TYPE_TEXT_FLAG_CAP_SENTENCES so'ragan bo'lsa
 
     private var page = Page.LETTERS
     private var lang = Languages.UZ
@@ -146,12 +148,40 @@ class YulemdoInputMethodService : InputMethodService() {
         super.onDestroy()
     }
 
-    /** Nusxalangan matnni tarixga yozadi (oxirgi 30 ta). */
+    /** Joriy maydon parol kiritish uchunmi (matnli yoki raqamli PIN parol). */
+    private fun isPasswordField(info: EditorInfo?): Boolean {
+        val type = info?.inputType ?: return false
+        val cls = type and android.text.InputType.TYPE_MASK_CLASS
+        if (cls == android.text.InputType.TYPE_CLASS_TEXT) {
+            val variation = type and android.text.InputType.TYPE_MASK_VARIATION
+            if (variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            ) return true
+        }
+        if (cls == android.text.InputType.TYPE_CLASS_NUMBER) {
+            if (type and android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD) return true
+        }
+        return false
+    }
+
+    /**
+     * Nusxalangan matnni tarixga yozadi (oxirgi 30 ta).
+     * Xavfsizlik: sozlamada o'chirilgan bo'lsa, nusxa "maxfiy" deb belgilangan bo'lsa (Android 13+,
+     * masalan parol menejerlaridan) yoki joriy maydon parol maydoni bo'lsa - hech narsa saqlanmaydi.
+     */
     private fun captureClip() {
         try {
+            if (!TypingPrefs.clipOn(this)) return
             val cm = clipManager ?: return
             val clip = cm.primaryClip ?: return
             if (clip.itemCount == 0) return
+            if (Build.VERSION.SDK_INT >= 33) {
+                val sensitive = clip.description.extras
+                    ?.getBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, false) == true
+                if (sensitive) return
+            }
+            if (isPasswordField(currentInputEditorInfo)) return
             val t = clip.getItemAt(0).coerceToText(this)?.toString() ?: return
             ClipStorage.addRecent(this, t)
             if (::clipPanel.isInitialized && clipPanel.visibility == View.VISIBLE) clipPanel.refresh()
@@ -499,25 +529,73 @@ class YulemdoInputMethodService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        editorInfo = info
         if (::root.isInitialized && builtNight != KeyboardView.isNight(this)) rebuildInput()
         resetTyping()
         hideEmoji()
         refreshThemeViews()
         loadLang()
         applySpaceLabel()
-        showPage(Page.LETTERS)
+        showPage(resolveInputPage(info))
+        applyEnterAction(info)
         loadFont()
         suggestionsAllowed = allowsSuggestions(info)
+        capSentences = isCapSentences(info)
         lastCorrection = null
         dismissedStart = -1
         rejected.clear()
         if (TypingPrefs.dictOn(this)) Dictionary.get(this, lang)
         refreshSuggestions()
+        maybeAutoCapitalize()
+    }
+
+    /** Maydon turiga (raqam, telefon, sana/vaqt) qarab mos klaviatura sahifasini tanlaydi. */
+    private fun resolveInputPage(info: EditorInfo?): Page {
+        val cls = info?.inputType?.and(android.text.InputType.TYPE_MASK_CLASS) ?: android.text.InputType.TYPE_CLASS_TEXT
+        return when (cls) {
+            android.text.InputType.TYPE_CLASS_PHONE -> Page.PHONE
+            android.text.InputType.TYPE_CLASS_NUMBER, android.text.InputType.TYPE_CLASS_DATETIME -> Page.NUMBER
+            else -> Page.LETTERS
+        }
+    }
+
+    /** Enter tugmasi ikonkasini joriy maydonning imeOptions amaliga (qidiruv, yuborish, tayyor ...) moslaydi. */
+    private fun applyEnterAction(info: EditorInfo?) {
+        if (!::keyboardView.isInitialized) return
+        val opts = info?.imeOptions ?: 0
+        val noAction = opts and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
+        keyboardView.enterAction = if (noAction) EditorInfo.IME_ACTION_UNSPECIFIED else opts and EditorInfo.IME_MASK_ACTION
+    }
+
+    /** Maydon gap boshida katta harf so'rayaptimi (TYPE_TEXT_FLAG_CAP_SENTENCES). */
+    private fun isCapSentences(info: EditorInfo?): Boolean {
+        val type = info?.inputType ?: return false
+        if (type and android.text.InputType.TYPE_MASK_CLASS != android.text.InputType.TYPE_CLASS_TEXT) return false
+        return type and android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0
+    }
+
+    /**
+     * Gap boshida (maydon bo'sh, yoki tinish belgisi + probeldan keyin) avtomatik Shift yoqadi.
+     * CAPS LOCK yoqilgan bo'lsa yoki maydon bunday so'ramasa - hech narsa qilmaydi.
+     */
+    private fun maybeAutoCapitalize() {
+        if (!capSentences || capsLock || shiftOn) return
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(3, 0)?.toString() ?: ""
+        val trimmed = before.trimEnd(' ', '\u00A0', '\n')
+        val atStart = before.isEmpty()
+        val afterSentence = before.isNotEmpty() && before.last().let { it == ' ' || it == '\n' } &&
+            (trimmed.isEmpty() || trimmed.last() in ".!?")
+        if (atStart || afterSentence) {
+            shiftOn = true
+            syncShift()
+        }
     }
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         refreshSuggestions()
+        maybeAutoCapitalize()
     }
 
     /**
@@ -545,6 +623,33 @@ class YulemdoInputMethodService : InputMethodService() {
         "1234567890".forEachIndexed { i, c -> keys.add(KeyData(c.toString(), c.toString(), row = 0, col = i)) }
         l.keys.forEach { keys.add(it.copy(row = it.row + 1)) }
         return KeyboardLayout(l.name, l.rows + 1, l.cols, keys)
+    }
+
+    /**
+     * Raqam (TYPE_CLASS_NUMBER / DATETIME) yoki telefon (TYPE_CLASS_PHONE) maydonlari uchun ixcham raqamli to'r.
+     * phone=true bo'lsa "+", "*", "#" qo'shiladi; aks holda "," "." va to'liq klaviaturaga qaytish (ABC) tugmasi bo'ladi.
+     */
+    private fun numberPadLayout(phone: Boolean): KeyboardLayout {
+        val keys = mutableListOf<KeyData>()
+        listOf("1", "2", "3").forEachIndexed { c, v -> keys.add(KeyData(v, v, row = 0, col = c)) }
+        listOf("4", "5", "6").forEachIndexed { c, v -> keys.add(KeyData(v, v, row = 1, col = c)) }
+        listOf("7", "8", "9").forEachIndexed { c, v -> keys.add(KeyData(v, v, row = 2, col = c)) }
+
+        if (phone) {
+            keys.add(KeyData("+", "+", row = 3, col = 0))
+        } else {
+            keys.add(KeyData("ABC", SpecialCodes.LETTERS, row = 3, col = 0, isSpecial = true))
+        }
+        keys.add(KeyData("0", "0", row = 3, col = 1))
+        val right = if (phone) "#" else "."
+        keys.add(KeyData(right, right, row = 3, col = 2))
+
+        keys.add(KeyData("", SpecialCodes.BACKSPACE, row = 0, col = 3, isSpecial = true))
+        val midRight = if (phone) "*" else ","
+        keys.add(KeyData(midRight, midRight, row = 1, col = 3))
+        keys.add(KeyData("", SpecialCodes.ENTER, row = 2, col = 3, isSpecial = true))
+
+        return KeyboardLayout(if (phone) "Telefon" else "Raqamlar", 4, 4, keys)
     }
 
     // Belgilar sahifalari uchun qatorlar (0 = raqamlar qatori o'rnida, 1..3 = harf qatorlari o'rnida).
@@ -645,6 +750,8 @@ class YulemdoInputMethodService : InputMethodService() {
             Page.SYM1 -> alignedSymbols(1)
             Page.SYM2 -> alignedSymbols(2)
             Page.SYM3 -> alignedSymbols(3)
+            Page.NUMBER -> numberPadLayout(phone = false)
+            Page.PHONE -> numberPadLayout(phone = true)
         }
     }
 
@@ -1079,13 +1186,25 @@ class YulemdoInputMethodService : InputMethodService() {
         if (searchMode && handleSearchKey(key)) return
         val ic = currentInputConnection ?: return
         when (key.code) {
-            SpecialCodes.BACKSPACE -> { if (!undoCorrection()) deleteBackward(); resetTyping() }
+            SpecialCodes.BACKSPACE -> {
+                if (!undoCorrection()) deleteBackward()
+                resetTyping()
+                maybeAutoCapitalize()
+            }
             SpecialCodes.ENTER -> {
                 autoCorrect("")
                 lastCorrection = null
-                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+                val opts = editorInfo?.imeOptions ?: 0
+                val action = opts and EditorInfo.IME_MASK_ACTION
+                val noEnterAction = opts and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
+                if (!noEnterAction && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+                    ic.performEditorAction(action)
+                } else {
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+                }
                 resetTyping()
+                maybeAutoCapitalize()
             }
             SpecialCodes.SHIFT -> {
                 // 1 marta bosish: keyingi harf katta. Tez ikki marta bosish: CAPS LOCK. Caps paytida bosilsa o'chadi.
@@ -1105,7 +1224,7 @@ class YulemdoInputMethodService : InputMethodService() {
             SpecialCodes.LANG_SWITCH -> cycleLanguage()
             SpecialCodes.LANG_PICKER -> showLangMenu()
             SpecialCodes.EMOJI, "\uD83D\uDE42" -> showEmoji()
-            SpecialCodes.SPACE -> { autoCorrect(" "); ic.commitText(" ", 1); resetTyping() }
+            SpecialCodes.SPACE -> { autoCorrect(" "); ic.commitText(" ", 1); resetTyping(); maybeAutoCapitalize() }
             else -> {
                 val text = if (shiftOn) key.code.uppercase() else key.code
                 if (text.length == 1 && text[0] in ".,!?;:") autoCorrect(text) else lastCorrection = null

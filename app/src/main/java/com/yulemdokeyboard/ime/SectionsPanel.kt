@@ -119,5 +119,13 @@ class SectionsPanel(context: Context, private val onBack: () -> Unit) : ScrollVi
             tr("Probel bosilganda xato sözni özi töğrilaydi", "Исправляет ошибки при нажатии пробела", "Fixes mistakes when you press space", "Probel basılǵanda qáte sózdi dúzetedi"),
             TypingPrefs.autoOn(context)
         ) { TypingPrefs.setAuto(context, it) }
+        row(
+            tr("Nusxalar tarixi", "История буфера обмена", "Clipboard history", "Bufer tariyxı"),
+            tr("Nusxalangan matnlarni saqlaydi. Öçirilsa, saqlangan tarix tozalanadi", "Сохраняет скопированный текст. При выключении история удаляется", "Saves copied text. Turning this off clears saved history", "Kóshirilgen tekstti saqlaydı. Óshirilse, tariyx tazalanadı"),
+            TypingPrefs.clipOn(context)
+        ) { on ->
+            TypingPrefs.setClip(context, on)
+            if (!on) ClipStorage.clearRecent(context)
+        }
     }
 }
