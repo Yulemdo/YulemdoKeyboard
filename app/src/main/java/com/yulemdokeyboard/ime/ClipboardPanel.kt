@@ -68,7 +68,10 @@ object ClipStorage {
             bmp.recycle()
             addRecent(ctx, IMG + name)
             true
-        } catch (e: Exception) { false }
+        } catch (e: Exception) {
+            android.util.Log.w("Yulemdo", "addImage", e)
+            false
+        }
     }
 
     /** Oxirgilar ichidagi rasmlarni (fayllari bilan) o'chiradi. */

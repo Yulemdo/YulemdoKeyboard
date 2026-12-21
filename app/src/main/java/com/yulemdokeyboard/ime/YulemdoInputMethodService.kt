@@ -221,8 +221,9 @@ class YulemdoInputMethodService : InputMethodService() {
             if (isPasswordField(currentInputEditorInfo)) return
             val item = clip.getItemAt(0)
             val desc = clip.description
-            val isImage = (0 until desc.mimeTypeCount).any { desc.getMimeType(it).startsWith("image/") }
             val uri = item.uri
+            val isImage = (0 until desc.mimeTypeCount).any { desc.getMimeType(it).startsWith("image/") } ||
+                (uri != null && try { contentResolver.getType(uri)?.startsWith("image/") == true } catch (_: Exception) { false })
             if (isImage && uri != null) {
                 // Rasm / skrinshot: sozlamada yoqilgan bo'lsa saqlanadi (fonda, kichraytirilgan holda)
                 if (!TypingPrefs.clipImagesOn(this)) return
@@ -232,6 +233,9 @@ class YulemdoInputMethodService : InputMethodService() {
                 worker.execute {
                     if (ClipStorage.addImage(applicationContext, uri)) {
                         main.post { if (::clipPanel.isInitialized && clipPanel.visibility == View.VISIBLE) clipPanel.refresh() }
+                    } else {
+                        // Rasm o'qilmadi: URI havolasi matn bo'lib tarixga tushmasin
+                        android.util.Log.w("Yulemdo", "clip image not saved: $uri")
                     }
                 }
                 return
@@ -1109,10 +1113,19 @@ class YulemdoInputMethodService : InputMethodService() {
         if (dismissedStart >= 0 && wordStart(word) == dismissedStart) return
         if (word.all { !it.isLowerCase() }) return   // qisqartmalar (BMT, AQŞ)
         val engine = Dictionary.get(this, lang) ?: return
-        val result = cached?.takeIf { it.first == lang + word }?.second ?: engine.suggest(word, 3)
+        val result = cached?.takeIf { it.first == lang + word }?.second ?: run {
+            // Tavsiya hali tayyor bo'lmasa: fonda hisoblaymiz va ko'pi bilan 60 ms kutamiz (qotmaslik uchun), o'tmasa to'g'rilanmaydi
+            try {
+                worker.submit(java.util.concurrent.Callable { engine.suggest(word, 3) }).get(60, java.util.concurrent.TimeUnit.MILLISECONDS)
+            } catch (e: Exception) { null }
+        } ?: return
         val fix = result.correction ?: return
+        // Matn kutilmaganda o'zgargan bo'lsa (ilova bilan sinxron emas) - boshqa joyni buzmaymiz
+        if (ic.getTextBeforeCursor(word.length, 0)?.toString() != word) return
+        ic.beginBatchEdit()
         ic.deleteSurroundingText(word.length, 0)
         ic.commitText(fix, 1)
+        ic.endBatchEdit()
         lastCorrection = word to (fix + end)
     }
 
@@ -1307,7 +1320,9 @@ class YulemdoInputMethodService : InputMethodService() {
                     ic.commitText(" ", 1)
                     lastChar = ' '; lastLen = 1; lastOut = " "; lastDigraph = null
                 } else {
-                    autoCorrect(" "); ic.commitText(" ", 1); resetTyping(); maybeAutoCapitalize()
+                    ic.beginBatchEdit()
+                    try { autoCorrect(" "); ic.commitText(" ", 1) } finally { ic.endBatchEdit() }
+                    resetTyping(); maybeAutoCapitalize()
                 }
             }
             else -> {
