@@ -25,18 +25,58 @@ import androidx.appcompat.widget.SwitchCompat
 import com.yulemdokeyboard.model.Languages
 import com.yulemdokeyboard.model.LayoutStorage
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.OnBackPressedCallback
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.animation.DecelerateInterpolator
 import com.yulemdokeyboard.editor.LayoutEditorActivity
 
 class MainActivity : AppCompatActivity() {
-    private var rootRef: LinearLayout? = null
-    private var cardRef: LinearLayout? = null
+    companion object {
+        private const val SEC_HOME = 0
+        private const val SEC_LANGS = 1
+        private const val SEC_VIB = 2
+        private const val KEY_SECTION = "section"
+    }
 
-    // Muharrirda yangi til yaratilgan / yoqilgan bo'lishi mumkin - til kartasini yangilaymiz
+    private var section = SEC_HOME
+    private var bodyRef: LinearLayout? = null
+    private var sectionTitleRef: TextView? = null
+
+    // Hamburger menyu (chap tomondan chiqadigan panel)
+    private var hamburger: HamburgerView? = null
+    private var drawerPanel: LinearLayout? = null
+    private var drawerScrim: View? = null
+    private var drawerOpen = false
+    private var drawerWidth = 0
+    private val drawerRows = mutableListOf<Pair<Int, LinearLayout>>()
+    private var backCallback: OnBackPressedCallback? = null
+
+    // Muharrirda yangi til yaratilgan / yoqilgan bo'lishi mumkin - til bo'limini yangilaymiz
     override fun onResume() {
         super.onResume()
-        val r = rootRef ?: return
-        cardRef?.let { r.removeView(it) }
-        addLanguageCard(r)
+        if (section == SEC_LANGS) showSection(section)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_SECTION, section)   // mavzu almashganda (recreate) shu bo'lim qoladi
+    }
+
+    private fun tr(uz: String, ru: String, en: String, kaa: String): String = when (AppStrings.getLang(this)) {
+        AppStrings.RU -> ru
+        AppStrings.EN -> en
+        AppStrings.KAA -> kaa
+        else -> AppStrings.uzFor(AppStrings.getLang(this), uz)
+    }
+
+    private fun homeLabel() = tr("Boş sahifa", "Главная", "Home", "Bas bet")
+    private fun menuTitle() = tr("Bölimlar", "Разделы", "Sections", "Bólimler")
+    private fun sectionName(s: Int) = when (s) {
+        SEC_LANGS -> langTitle()
+        SEC_VIB -> vibTitle()
+        else -> homeLabel()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,12 +89,11 @@ class MainActivity : AppCompatActivity() {
             finish()
             return
         }
-
-        val pack = AppStrings.pack(AppStrings.getLang(this))
+        section = savedInstanceState?.getInt(KEY_SECTION, SEC_HOME) ?: SEC_HOME
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL
             background = Ui.appBackground(this@MainActivity)
             val p = Ui.dp(this@MainActivity, 24)
             setPadding(p, p + Ui.dp(this@MainActivity, 36), p, p)
@@ -67,46 +106,39 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             letterSpacing = 0.06f
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = Ui.dp(this@MainActivity, 12)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val secTitle = TextView(this).apply {
+            setTextColor(Ui.TEXT_SECONDARY)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            gravity = Gravity.CENTER
+        }
+        sectionTitleRef = secTitle
+        root.addView(secTitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = Ui.dp(this@MainActivity, 2)
+            bottomMargin = Ui.dp(this@MainActivity, 8)
         })
 
-        fun addBtn(label: String, fire: Boolean, onClick: () -> Unit) {
-            val b = Ui.button(this, label, fire)
-            b.setOnClickListener { onClick() }
-            root.addView(
-                b,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 54)).apply {
-                    topMargin = Ui.dp(this@MainActivity, 12)
-                }
-            )
-        }
-
-        addBtn(pack.enableBtn, true) {
-            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-        }
-        addBtn(pack.switchBtn, false) {
-            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
-        }
-        addBtn(pack.editorBtn, false) {
-            startActivity(Intent(this, LayoutEditorActivity::class.java))
-        }
-        addBtn(relangLabel(), false) {
-            AppStrings.resetIntro(this)
-            startActivity(Intent(this, IntroActivity::class.java).putExtra(IntroActivity.EXTRA_RELANG, true))
-            finish()
-        }
-
-        rootRef = root
-        addLanguageCard(root)
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        bodyRef = body
+        root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             addView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        // Orqa fon: suyuq (liquid) animatsiya; burchakda matnsiz rejim tugmasi (quyosh / oy)
+        // Orqa fon: suyuq (liquid) animatsiya; burchaklarda hamburger (chap) va rejim tugmasi (o'ng)
         val frame = LiquidFrame(this).apply { background = Ui.appBackground(this@MainActivity) }
         frame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        val burger = HamburgerView(this).also { hamburger = it }
+        burger.setOnClickListener { if (drawerOpen) closeDrawer() else openDrawer() }
+        frame.addView(
+            burger,
+            FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), Gravity.TOP or Gravity.START).apply {
+                topMargin = Ui.dp(this@MainActivity, 14)
+                marginStart = Ui.dp(this@MainActivity, 14)
+            }
+        )
         frame.addView(
             Ui.themeToggle(this),
             FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), Gravity.TOP or Gravity.END).apply {
@@ -114,7 +146,243 @@ class MainActivity : AppCompatActivity() {
                 marginEnd = Ui.dp(this@MainActivity, 14)
             }
         )
+        buildDrawer(frame)
         setContentView(frame)
+        showSection(section)
+
+        backCallback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() { closeDrawer() }
+        }.also { onBackPressedDispatcher.addCallback(this, it) }
+    }
+
+    // ===== Bo'limlar =====
+    private fun showSection(s: Int) {
+        section = s
+        val body = bodyRef ?: return
+        body.removeAllViews()
+        sectionTitleRef?.text = sectionName(s)
+        when (s) {
+            SEC_LANGS -> addLanguageCard(body)
+            SEC_VIB -> addVibrationCard(body)
+            else -> buildHome(body)
+        }
+        updateDrawerSelection()
+    }
+
+    private fun buildHome(body: LinearLayout) {
+        val pack = AppStrings.pack(AppStrings.getLang(this))
+        fun addBtn(label: String, fire: Boolean, onClick: () -> Unit) {
+            val b = Ui.button(this, label, fire)
+            b.setOnClickListener { onClick() }
+            body.addView(
+                b,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 54)).apply {
+                    topMargin = Ui.dp(this@MainActivity, 12)
+                }
+            )
+        }
+        addBtn(pack.enableBtn, true) {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
+        addBtn(pack.switchBtn, false) {
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+        }
+        addBtn(pack.editorBtn, false) { openEditor() }
+        addBtn(relangLabel(), false) { openRelang() }
+    }
+
+    private fun openEditor() { startActivity(Intent(this, LayoutEditorActivity::class.java)) }
+
+    private fun openRelang() {
+        AppStrings.resetIntro(this)
+        startActivity(Intent(this, IntroActivity::class.java).putExtra(IntroActivity.EXTRA_RELANG, true))
+        finish()
+    }
+
+    // ===== Hamburger menyu =====
+    private enum class Ic { HOME, GLOBE, VIB, KEYBOARD, TRANSLATE }
+
+    private class DrawerIcon(ctx: android.content.Context, private val type: Ic, private val color: Int) : View(ctx) {
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; strokeWidth = 1.9f
+        }
+        private val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        override fun onDraw(c: Canvas) {
+            val side = minOf(width, height).toFloat()
+            if (side <= 0f) return
+            c.save()
+            c.translate((width - side) / 2f, (height - side) / 2f)
+            c.scale(side / 24f, side / 24f)
+            stroke.color = color; fillP.color = color
+            when (type) {
+                Ic.HOME -> {
+                    val p = android.graphics.Path().apply {
+                        moveTo(3.5f, 11f); lineTo(12f, 3.8f); lineTo(20.5f, 11f)
+                        moveTo(6f, 9.5f); lineTo(6f, 20f); lineTo(18f, 20f); lineTo(18f, 9.5f)
+                    }
+                    c.drawPath(p, stroke)
+                    c.drawRect(10f, 14f, 14f, 20f, stroke)
+                }
+                Ic.GLOBE -> {
+                    c.drawCircle(12f, 12f, 9f, stroke)
+                    c.drawLine(3f, 12f, 21f, 12f, stroke)
+                    c.drawOval(RectF(8f, 3f, 16f, 21f), stroke)
+                }
+                Ic.VIB -> {
+                    c.drawRoundRect(RectF(8f, 3.5f, 16f, 20.5f), 2.2f, 2.2f, stroke)
+                    c.drawLine(11f, 17.5f, 13f, 17.5f, stroke)
+                    c.drawLine(4.5f, 8f, 4.5f, 16f, stroke)
+                    c.drawLine(19.5f, 8f, 19.5f, 16f, stroke)
+                    c.drawLine(2f, 10f, 2f, 14f, stroke)
+                    c.drawLine(22f, 10f, 22f, 14f, stroke)
+                }
+                Ic.KEYBOARD -> {
+                    c.drawRoundRect(RectF(2.2f, 6f, 21.8f, 18f), 2.2f, 2.2f, stroke)
+                    for (i in 0 until 5) c.drawCircle(6f + i * 3f, 9.6f, 0.9f, fillP)
+                    for (i in 0 until 4) c.drawCircle(7.5f + i * 3f, 12.6f, 0.9f, fillP)
+                    c.drawLine(8f, 15.4f, 16f, 15.4f, stroke)
+                }
+                Ic.TRANSLATE -> {
+                    val p = android.graphics.Path().apply {
+                        moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 16f); lineTo(11f, 16f); lineTo(7f, 20f); lineTo(7f, 16f); lineTo(4f, 16f); close()
+                    }
+                    c.drawPath(p, stroke)
+                    c.drawLine(8f, 9f, 16f, 9f, stroke)
+                    c.drawLine(8f, 12f, 13f, 12f, stroke)
+                }
+            }
+            c.restore()
+        }
+    }
+
+    private fun buildDrawer(frame: FrameLayout) {
+        val dm = resources.displayMetrics
+        drawerWidth = minOf(Ui.dp(this, 300), (dm.widthPixels * 0.84f).toInt())
+
+        val scrim = View(this).apply {
+            setBackgroundColor(Color.parseColor("#99000000"))
+            alpha = 0f
+            visibility = View.GONE
+            setOnClickListener { closeDrawer() }
+        }
+        drawerScrim = scrim
+        frame.addView(scrim, FrameLayout.LayoutParams(-1, -1))
+
+        val r = Ui.dp(this, 26).toFloat()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pd = Ui.dp(this@MainActivity, 16)
+            setPadding(pd, pd + Ui.dp(this@MainActivity, 30), pd, pd)
+            background = GradientDrawable().apply {
+                cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+                setColor(Ui.BG)
+                setStroke(Ui.dp(this@MainActivity, 1), Ui.RIM)
+            }
+            visibility = View.GONE
+            isClickable = true   // panel ichidagi bo'sh joyni bossa, scrim bosilmasin
+        }
+        drawerPanel = panel
+
+        panel.addView(TextView(this).apply {
+            text = "Yulemdo"
+            setTextColor(Ui.TEXT_PRIMARY)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.06f
+        })
+        panel.addView(TextView(this).apply {
+            text = menuTitle()
+            setTextColor(Ui.TEXT_SECONDARY)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(0, Ui.dp(this@MainActivity, 2), 0, Ui.dp(this@MainActivity, 14))
+        })
+
+        val pack = AppStrings.pack(AppStrings.getLang(this))
+        fun addRow(id: Int, ic: Ic, label: String, onClick: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                val ph = Ui.dp(this@MainActivity, 14)
+                setPadding(ph, 0, ph, 0)
+                setOnClickListener { onClick() }
+            }
+            row.addView(DrawerIcon(this, ic, Ui.TEXT_PRIMARY), LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)))
+            row.addView(TextView(this).apply {
+                text = label
+                setTextColor(Ui.TEXT_PRIMARY)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(Ui.dp(this@MainActivity, 14), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            panel.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)).apply {
+                topMargin = Ui.dp(this@MainActivity, 6)
+            })
+            if (id >= 0) drawerRows.add(id to row)
+        }
+
+        // Bo'limlar (shu ekranda ochiladi)
+        addRow(SEC_HOME, Ic.HOME, homeLabel()) { selectSection(SEC_HOME) }
+        addRow(SEC_LANGS, Ic.GLOBE, langTitle()) { selectSection(SEC_LANGS) }
+        addRow(SEC_VIB, Ic.VIB, vibTitle()) { selectSection(SEC_VIB) }
+
+        panel.addView(View(this).apply { setBackgroundColor(Ui.RIM) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply {
+                topMargin = Ui.dp(this@MainActivity, 12); bottomMargin = Ui.dp(this@MainActivity, 6)
+            })
+
+        // Boshqa ekranlarni ochuvchi bandlar
+        addRow(-1, Ic.KEYBOARD, pack.editorBtn) { closeDrawer(); openEditor() }
+        addRow(-1, Ic.TRANSLATE, relangLabel()) { closeDrawer(); openRelang() }
+
+        frame.addView(panel, FrameLayout.LayoutParams(drawerWidth, -1, Gravity.START))
+        panel.translationX = -drawerWidth.toFloat()
+    }
+
+    private fun updateDrawerSelection() {
+        drawerRows.forEach { (id, row) ->
+            row.background = if (id == section) Ui.glass(this, 16, accent = true) else null
+        }
+    }
+
+    private fun selectSection(s: Int) {
+        if (s != section) showSection(s)
+        closeDrawer()
+    }
+
+    private fun openDrawer() {
+        val panel = drawerPanel ?: return
+        val scrim = drawerScrim ?: return
+        if (drawerOpen) return
+        drawerOpen = true
+        backCallback?.isEnabled = true
+        panel.visibility = View.VISIBLE
+        scrim.visibility = View.VISIBLE
+        panel.animate().cancel(); scrim.animate().cancel()
+        panel.animate().translationX(0f).setDuration(280).setInterpolator(DecelerateInterpolator(2f)).start()
+        scrim.animate().alpha(1f).setDuration(280).start()
+        android.animation.ValueAnimator.ofFloat(hamburger?.progress ?: 0f, 1f).apply {
+            duration = 280
+            addUpdateListener { hamburger?.progress = it.animatedValue as Float }
+            start()
+        }
+    }
+
+    private fun closeDrawer() {
+        val panel = drawerPanel ?: return
+        val scrim = drawerScrim ?: return
+        if (!drawerOpen) return
+        drawerOpen = false
+        backCallback?.isEnabled = false
+        panel.animate().cancel(); scrim.animate().cancel()
+        panel.animate().translationX(-drawerWidth.toFloat()).setDuration(240).setInterpolator(DecelerateInterpolator(1.5f))
+            .withEndAction { if (!drawerOpen) panel.visibility = View.GONE }.start()
+        scrim.animate().alpha(0f).setDuration(240).withEndAction { if (!drawerOpen) scrim.visibility = View.GONE }.start()
+        android.animation.ValueAnimator.ofFloat(hamburger?.progress ?: 1f, 0f).apply {
+            duration = 240
+            addUpdateListener { hamburger?.progress = it.animatedValue as Float }
+            start()
+        }
     }
 
     // ===== Klaviatura tillarini yoqish / o'chirish =====
@@ -186,12 +454,27 @@ class MainActivity : AppCompatActivity() {
             }
             card.addView(sw, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        addVibrationSection(card)
-        cardRef = card
         root.addView(
             card,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = Ui.dp(this@MainActivity, 20)
+                topMargin = Ui.dp(this@MainActivity, 8)
+            }
+        )
+    }
+
+    // ===== Vibratsiya (alohida bo'lim) =====
+    private fun addVibrationCard(root: LinearLayout) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.glass(this@MainActivity, 18)
+            val p = Ui.dp(this@MainActivity, 16)
+            setPadding(p, p, p, p)
+        }
+        addVibrationSection(card)
+        root.addView(
+            card,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Ui.dp(this@MainActivity, 8)
             }
         )
     }
@@ -214,11 +497,6 @@ class MainActivity : AppCompatActivity() {
     private fun addVibrationSection(card: LinearLayout) {
         val ctx = this
         fun dpi(v: Int) = Ui.dp(ctx, v)
-        card.addView(View(this).apply { setBackgroundColor(Ui.RIM) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply {
-                topMargin = dpi(10); bottomMargin = dpi(4)
-            })
-
         val thumbCsl = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
             intArrayOf(Ui.ACCENT, Ui.TEXT_SECONDARY)

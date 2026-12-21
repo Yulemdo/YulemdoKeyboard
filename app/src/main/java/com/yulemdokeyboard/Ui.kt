@@ -442,3 +442,49 @@ class LiquidFrame(context: Context) : FrameLayout(context) {
         } catch (_: Throwable) { }
     }
 }
+
+
+/** Hamburger tugmasi: uch chiziq; menyu ochilganda "X" ga aylanadi (progress 0..1). */
+class HamburgerView(context: Context) : View(context) {
+    private val dens = resources.displayMetrics.density
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 2.3f * dens
+    }
+    var progress = 0f
+        set(v) { field = v.coerceIn(0f, 1f); invalidate() }
+
+    init {
+        background = null
+        isClickable = true
+        isFocusable = true
+        contentDescription = "Menu"
+        setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(80).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(140).setInterpolator(OvershootInterpolator(2f)).start()
+            }
+            false
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        p.color = Ui.TEXT_PRIMARY
+        val t = progress
+        val half = 9f * dens
+        val gap = 6.5f * dens
+        canvas.save()
+        canvas.translate(width / 2f, height / 2f)
+        canvas.save(); canvas.translate(0f, -gap * (1f - t)); canvas.rotate(45f * t)
+        canvas.drawLine(-half, 0f, half, 0f, p); canvas.restore()
+        p.alpha = (255 * (1f - t)).toInt()
+        canvas.drawLine(-half, 0f, half, 0f, p)
+        p.alpha = 255
+        canvas.save(); canvas.translate(0f, gap * (1f - t)); canvas.rotate(-45f * t)
+        canvas.drawLine(-half, 0f, half, 0f, p); canvas.restore()
+        canvas.restore()
+    }
+}
