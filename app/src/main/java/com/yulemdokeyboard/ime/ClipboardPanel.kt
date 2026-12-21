@@ -168,7 +168,6 @@ class ClipboardPanel(
     private var selecting = false
     private val selected = LinkedHashSet<String>()
     private val expanded = HashSet<String>() // "Töliq" bosilgan kartalar
-    private var confirmClear = false
     private var ready = false
 
     private var night = true
@@ -179,8 +178,6 @@ class ClipboardPanel(
     private val header = LinearLayout(context)
     private val scroll = ScrollView(context)
     private val list = LinearLayout(context)
-
-    private val resetConfirm = Runnable { confirmClear = false; refresh() }
 
     private val urlRe = Regex("^(https?://|www\\.)\\S+$", RegexOption.IGNORE_CASE)
     private val mailRe = Regex("^[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+$")
@@ -211,8 +208,6 @@ class ClipboardPanel(
         if (ready && visibility != View.VISIBLE) {
             selecting = false
             selected.clear()
-            confirmClear = false
-            removeCallbacks(resetConfirm)
         }
     }
 
@@ -255,9 +250,8 @@ class ClipboardPanel(
         val pinned = ClipStorage.pinned(context)
         val items = if (tab == TAB_RECENT) recent else pinned
         selected.retainAll(items.toSet())
-        if (selecting && selected.isEmpty()) selecting = false
+        if (items.isEmpty()) selecting = false
         expanded.retainAll((recent + pinned).toSet())
-        if (tab != TAB_RECENT || recent.isEmpty()) confirmClear = false
 
         buildHeader(s, recent.size, pinned.size, items)
         buildList(s, items)
@@ -289,6 +283,7 @@ class ClipboardPanel(
     private fun buildHeader(s: ClipStrings, recentCount: Int, pinnedCount: Int, items: List<String>) {
         header.removeAllViews()
         if (selecting) {
+            val any = selected.isNotEmpty()
             header.addView(iconBtn(IconView.Type.CLOSE, s.cancel) { exitSelection() }, hp(44, 32).apply { marginEnd = px(4) })
             header.addView(TextView(context).apply {
                 text = s.selectedFmt(selected.size)
@@ -307,14 +302,16 @@ class ClipboardPanel(
             val pinning = tab == TAB_RECENT
             header.addView(
                 iconBtn(IconView.Type.PIN, if (pinning) s.pin else s.unpin, filled = !pinning) {
-                    val targets = selected.toList()
-                    if (pinning) pinTexts(targets, s) else unpinTexts(targets)
-                    finishAction()
-                }, hp(40, 32).apply { marginEnd = px(6) }
+                    if (selected.isNotEmpty()) {
+                        val targets = selected.toList()
+                        if (pinning) pinTexts(targets, s) else unpinTexts(targets)
+                        finishAction()
+                    }
+                }.apply { alpha = if (any) 1f else 0.4f }, hp(40, 32).apply { marginEnd = px(6) }
             )
             header.addView(iconBtn(IconView.Type.TRASH, s.delete) {
-                removeTexts(selected.toList()); finishAction()
-            }, hp(40, 32))
+                if (selected.isNotEmpty()) { removeTexts(selected.toList()); finishAction() }
+            }.apply { alpha = if (any) 1f else 0.4f }, hp(40, 32))
             return
         }
 
@@ -331,22 +328,13 @@ class ClipboardPanel(
             setOnClickListener { com.yulemdokeyboard.Haptics.tick(context); setTall(!tall) }
         }, hp(34, 32))
 
-        if (tab == TAB_RECENT && recentCount > 0) {
-            if (confirmClear) {
-                header.addView(textPill(s.confirmClear) {
-                    removeCallbacks(resetConfirm)
-                    confirmClear = false
-                    ClipStorage.clearRecent(context)
-                    refresh()
-                }, LayoutParams(WRAP, px(32)).apply { marginStart = px(6) })
-            } else {
-                header.addView(iconBtn(IconView.Type.TRASH, s.clearAll) {
-                    confirmClear = true
-                    removeCallbacks(resetConfirm)
-                    postDelayed(resetConfirm, 2500)
-                    refresh()
-                }, hp(40, 32).apply { marginStart = px(6) })
-            }
+        // Yagona "öçiriş" tugmasi: bosilsa tanlash rejimi ochiladi (bittalab yoki hammasini tanlab öçirish)
+        if (items.isNotEmpty()) {
+            header.addView(iconBtn(IconView.Type.TRASH, s.delete) {
+                selecting = true
+                selected.clear()
+                refresh()
+            }, hp(40, 32).apply { marginStart = px(6) })
         }
     }
 
@@ -371,7 +359,6 @@ class ClipboardPanel(
                 if (tab != idx) {
                     com.yulemdokeyboard.Haptics.tick(context)
                     tab = idx
-                    confirmClear = false
                     scroll.scrollTo(0, 0)
                     refresh()
                 }
@@ -466,29 +453,13 @@ class ClipboardPanel(
             maxLines = if (open) 60 else 3
             ellipsize = TextUtils.TruncateAt.END
         })
-        val meta = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        meta.addView(TextView(context).apply {
+        col.addView(TextView(context).apply {
             this.text = "${kindOf(text, s)} \u00B7 ${text.length} ${s.chars}"
             setTextColor(sub)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             isSingleLine = true
+            setPadding(0, px(3), 0, 0)
         })
-        if (longText && !selecting) {
-            meta.addView(TextView(context).apply {
-                this.text = if (open) s.showLess else s.showFull
-                setTextColor(fg)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(px(12), px(4), px(10), px(2))
-                setOnClickListener {
-                    if (!expanded.remove(text)) expanded.add(text)
-                    refresh()
-                }
-            })
-        } else {
-            meta.setPadding(0, px(3), 0, 0)
-        }
-        col.addView(meta)
         row.addView(col, LayoutParams(0, WRAP, 1f))
 
         if (selecting) {
@@ -505,6 +476,23 @@ class ClipboardPanel(
             }
             row.addView(box, LayoutParams(px(40), px(40)))
         } else {
+            // "Töliq / Yiğiş" tugmasi mahkamlash tugmasi yonida
+            if (longText) {
+                row.addView(TextView(context).apply {
+                    this.text = if (open) s.showLess else s.showFull
+                    gravity = Gravity.CENTER
+                    isSingleLine = true
+                    setTextColor(fg)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(px(8), 0, px(8), 0)
+                    setOnClickListener {
+                        com.yulemdokeyboard.Haptics.tick(context)
+                        if (!expanded.remove(text)) expanded.add(text)
+                        refresh()
+                    }
+                }, LayoutParams(WRAP, px(30)))
+            }
             row.addView(IconView(context, IconView.Type.PIN, if (isPinned) fg else sub, isPinned).apply {
                 contentDescription = if (isPinned) s.unpin else s.pin
                 setOnClickListener {
@@ -512,15 +500,7 @@ class ClipboardPanel(
                     if (isPinned) ClipStorage.unpin(context, text) else pinTexts(listOf(text), s)
                     refresh()
                 }
-            }, LayoutParams(px(40), px(40)))
-            row.addView(IconView(context, IconView.Type.TRASH, sub).apply {
-                contentDescription = s.delete
-                setOnClickListener {
-                    com.yulemdokeyboard.Haptics.tick(context)
-                    removeTexts(listOf(text))
-                    refresh()
-                }
-            }, LayoutParams(px(40), px(40)))
+            }, LayoutParams(px(30), px(30)))
         }
         return row
     }
@@ -528,7 +508,6 @@ class ClipboardPanel(
     // ===== Amallar =====
     private fun toggleSelect(text: String) {
         if (!selected.remove(text)) selected.add(text)
-        if (selected.isEmpty()) selecting = false
         refresh()
     }
 

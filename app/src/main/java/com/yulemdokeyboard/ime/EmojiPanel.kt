@@ -10,6 +10,8 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import kotlin.math.abs
+import kotlin.math.exp
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
@@ -65,7 +67,7 @@ class EmojiPanel(
         selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
         visibility = GONE
     }
-    private val browseBox = LinearLayout(context).apply { orientation = VERTICAL }
+    private val browseBox = LinearLayout(context).apply { orientation = VERTICAL; clipChildren = false; clipToPadding = false }
     private val queryText = TextView(context)
     private val closeIcon = IconView(context, IconView.Type.CLOSE, iconColor)
     private val resultsRow = LinearLayout(context).apply { orientation = HORIZONTAL }
@@ -79,6 +81,8 @@ class EmojiPanel(
     init {
         EmojiData.load(context)
         orientation = VERTICAL
+        clipChildren = false
+        clipToPadding = false
         setBackgroundColor(KeyboardView.backgroundColorFor(context))
         scroll.isVerticalScrollBarEnabled = false
         scroll.overScrollMode = OVER_SCROLL_NEVER
@@ -225,9 +229,11 @@ class EmojiPanel(
 
     // ===== Pastki panel =====
     private fun buildBar(): View {
-        val bar = LinearLayout(context).apply {
+        val bar = DockBar(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
         }
         fun add(v: View, weight: Float) {
             bar.addView(v, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight))
@@ -260,6 +266,96 @@ class EmojiPanel(
         }
         tabViews[index] = v
         bar.addView(v, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+    }
+
+    /**
+     * Pastki bo'limlar paneli: bo'lim ustida barmoqni bosib turib surish mumkin - barmoq ostidagi bo'lim darhol ochiladi,
+     * ikonkalar barmoqqa yaqinlik bo'yicha silliq kattalashadi (dock effekti) va tepaga ko'tariladi.
+     */
+    private inner class DockBar(ctx: Context) : LinearLayout(ctx) {
+        private var dragging = false
+        private var fx = 0f
+        private val cur = HashMap<Int, Float>()
+
+        private val frame = object : Runnable {
+            override fun run() {
+                var busy = dragging
+                tabViews.forEach { (i, v) ->
+                    val target = if (dragging) {
+                        val dx = fx - (v.left + v.width / 2f)
+                        val sigma = v.width * 1.15f
+                        1f + 0.9f * exp(-(dx * dx) / (2f * sigma * sigma))
+                    } else 1f
+                    var c = cur[i] ?: 1f
+                    c += (target - c) * 0.3f
+                    if (abs(target - c) < 0.003f) c = target else busy = true
+                    cur[i] = c
+                    v.scaleX = c
+                    v.scaleY = c
+                    v.translationY = -(c - 1f) / 0.9f * 10f * dp
+                }
+                if (busy) postOnAnimation(this)
+            }
+        }
+
+        private fun tabAt(x: Float): Int? {
+            var best: Int? = null
+            var bd = Float.MAX_VALUE
+            tabViews.forEach { (i, v) ->
+                val d = abs(x - (v.left + v.width / 2f))
+                if (d < bd) { bd = d; best = i }
+            }
+            return best
+        }
+
+        private fun pick(x: Float, force: Boolean) {
+            val i = tabAt(x) ?: return
+            if (i != currentIndex) {
+                com.yulemdokeyboard.Haptics.tick(context)
+                select(i)
+            } else if (force) {
+                com.yulemdokeyboard.Haptics.tick(context)
+            }
+        }
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+                if (tabViews.isEmpty()) return false
+                val first = tabViews.values.first()
+                val last = tabViews.values.last()
+                return ev.x >= first.left && ev.x <= last.right
+            }
+            return dragging
+        }
+
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragging = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    fx = ev.x
+                    pick(ev.x, true)
+                    removeCallbacks(frame)
+                    postOnAnimation(frame)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (dragging) { fx = ev.x; pick(ev.x, false) }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    dragging = false
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    removeCallbacks(frame)
+                    postOnAnimation(frame)
+                }
+            }
+            return true
+        }
+
+        override fun onDetachedFromWindow() {
+            dragging = false
+            removeCallbacks(frame)
+            super.onDetachedFromWindow()
+        }
     }
 
     private var repeating = false
