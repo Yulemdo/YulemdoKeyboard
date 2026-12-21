@@ -1,0 +1,1 @@
+Manbalar: emojibase-data (MIT), Unicode CLDR annotations (Unicode License).

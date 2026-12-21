@@ -25,10 +25,24 @@ object EmojiSearch {
 
     private class Entry(val emoji: String, val tokens: List<String>)
 
-    private val entries: List<Entry> by lazy {
-        DATA.lines().filter { it.isNotBlank() }.map { line ->
-            val parts = line.split("|")
-            Entry(parts[0].trim(), norm(parts.drop(1).joinToString(" ")).split(ws).filter { it.isNotBlank() })
+    @Volatile
+    private var entries: List<Entry> = emptyList()
+
+    private fun words(s: String) = norm(s).split(ws).filter { it.isNotBlank() }
+    private fun bare(e: String) = e.replace("\uFE0F", "")
+
+    /** emojiLines - "bo'lim|emoji|kalit so'zlar"; synonymLines - har qatorda bitta ma'nodosh so'zlar guruhi. */
+    fun load(emojiLines: List<String>, synonymLines: List<String>) {
+        if (entries.isNotEmpty()) return
+        val extra = DATA.lines().filter { it.isNotBlank() }
+            .associate { line -> bare(line.substringBefore('|').trim()) to line.substringAfter('|').replace('|', ' ') }
+        val groups = synonymLines.map { words(it).toSet() }.filter { it.isNotEmpty() }
+        entries = emojiLines.mapNotNull { line ->
+            val p = line.split('|', limit = 3)
+            if (p.size < 3) return@mapNotNull null
+            val own = LinkedHashSet(words(p[2] + " " + (extra[bare(p[1])] ?: "")))
+            val more = groups.filter { g -> g.any { it in own } }.flatten()
+            Entry(p[1], (own + more).toList())
         }
     }
 
@@ -64,7 +78,7 @@ object EmojiSearch {
         val result = LinkedHashSet<String>()
         entries.map { it to score(qs, it.tokens) }
             .filter { it.second >= 0 }
-            .sortedByDescending { it.second }
+            .sortedWith(compareByDescending<Pair<Entry, Int>> { it.second }.thenBy { it.first.tokens.size })
             .forEach { result.add(it.first.emoji) }
         catTokens.forEachIndexed { i, toks ->
             if (i < categories.size && score(qs, toks) >= 0) {

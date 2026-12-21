@@ -66,6 +66,7 @@ class EmojiPanel(
     }
 
     init {
+        EmojiData.load(context)
         orientation = VERTICAL
         setBackgroundColor(KeyboardView.backgroundColorFor(context))
         scroll.isVerticalScrollBarEnabled = false
@@ -86,7 +87,8 @@ class EmojiPanel(
         // Qidiruv natijalari: bitta qatorli gorizontal ro'yxat
         addView(resultsScroll, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (56 * dp).toInt()))
 
-        select(if (getRecent().isNotEmpty()) RECENT_INDEX else 0)
+        // oxirgi turgan bo'lim ochiladi
+        select(prefs.getInt(KEY_TAB, 0).coerceIn(RECENT_INDEX, EmojiData.categories.size - 1))
     }
 
     // ===== Qidiruv =====
@@ -183,7 +185,7 @@ class EmojiPanel(
             val r = getRecent()
             if (r.isNotEmpty()) r else categories[0].take(40)
         } else {
-            supported(EmojiSearch.search(query, EmojiData.categories.map { it.emojis })).take(80)
+            supported(EmojiSearch.search(query, EmojiData.categories.map { it.emojis })).take(120)
         }
         if (list.isEmpty()) {
             resultsRow.addView(TextView(context).apply {
@@ -278,6 +280,7 @@ class EmojiPanel(
     // ===== Kategoriya tanlash =====
     private fun select(index: Int) {
         currentIndex = index
+        prefs.edit().putInt(KEY_TAB, index).apply()
         val grid = if (index == RECENT_INDEX) buildRecentGrid()
         else grids.getOrPut(index) { buildGridFromList(categories[index]) }
         scroll.removeAllViews()
@@ -346,7 +349,8 @@ class EmojiPanel(
     // ===== Oxirgi ishlatilgan emojilar (SharedPreferences, vergul bilan ajratilgan) =====
     private fun getRecent(): List<String> {
         val raw = prefs.getString(KEY_RECENT, "") ?: ""
-        return raw.split(",").filter { it.isNotBlank() }
+        // eski saqlangan belgilar ham rangli emoji ko'rinishiga o'tkaziladi
+        return raw.split(",").filter { it.isNotBlank() }.map { EmojiData.qualified(it) }.distinct()
     }
 
     private fun addRecent(e: String) {
@@ -355,11 +359,13 @@ class EmojiPanel(
         list.add(0, e)
         while (list.size > MAX_RECENT) list.removeAt(list.size - 1)
         prefs.edit().putString(KEY_RECENT, list.joinToString(",")).apply()
-        // Hozir "oxirgilar" tabida bo'lsak, ro'yxatni darhol yangilaymiz
-        if (currentIndex == RECENT_INDEX) {
-            scroll.removeAllViews()
-            scroll.addView(buildRecentGrid())
-        }
+        // "Oxirgilar" ko'rinishi shu zahoti qayta tartiblanmaydi - tugmalar barmoq ostida siljimasin
+    }
+
+    /** Panel qayta ochilganda "oxirgilar" yangilanadi. */
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (changedView === this && visibility == VISIBLE && currentIndex == RECENT_INDEX && !searching) select(RECENT_INDEX)
     }
 
     private fun supported(list: List<String>): List<String> {
@@ -371,6 +377,7 @@ class EmojiPanel(
     private companion object {
         const val RECENT_INDEX = -1
         const val KEY_RECENT = "recent_emojis"
+        const val KEY_TAB = "last_tab"
         const val MAX_RECENT = 40
     }
 }
@@ -378,60 +385,27 @@ class EmojiPanel(
 object EmojiData {
     class Category(val icon: IconView.Type, val emojis: String)
 
-    /** Davlat kodlaridan bayroq emojisi (ikki "regional indicator" belgisi). */
-    private fun flags(codes: String): String = codes.split(" ").filter { it.length == 2 }.joinToString(" ") { c ->
-        String(Character.toChars(0x1F1E6 + (c[0] - 'A'))) + String(Character.toChars(0x1F1E6 + (c[1] - 'A')))
+    private val icons = listOf(
+        IconView.Type.SMILE, IconView.Type.HAND, IconView.Type.PAW, IconView.Type.FOOD, IconView.Type.BALL, IconView.Type.CAR, IconView.Type.BULB, IconView.Type.HEART, IconView.Type.FLAG
+    )
+
+    var categories: List<Category> = emptyList()
+        private set
+    private var full: Map<String, String> = emptyMap()
+
+    /** Emojilarning to'liq ro'yxati assets/emoji dan bir marta o'qiladi. */
+    fun load(ctx: Context) {
+        if (categories.isNotEmpty()) return
+        fun lines(name: String) = ctx.assets.open("emoji/$name").bufferedReader().useLines { l -> l.filter { it.isNotBlank() }.toList() }
+        val data = lines("emoji.txt")
+        val parts = data.map { it.split('|', limit = 3) }
+        full = parts.associate { it[1].replace("\uFE0F", "") to it[1] }
+        categories = icons.mapIndexed { i, icon ->
+            Category(icon, parts.filter { it[0].toInt() == i }.joinToString(" ") { it[1] })
+        }
+        EmojiSearch.load(data, lines("synonyms.txt"))
     }
 
-    val categories: List<Category> = listOf(
-        // Yuzlar va hissiyotlar
-        Category(
-            IconView.Type.SMILE,
-            "😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😙 🥲 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯 🤠 🥳 🥸 😎 🤓 🧐 😕 😟 🙁 ☹ 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠ 💩 🤡 👹 👺 👻 👽 👾 🤖 😺 😸 😹 😻 😼 😽 🙀 😿 😾 🙈 🙉 🙊 💋 💌 💘 💝 💖 💗 💓 💞 💕 💟 💔 💯 💢 💥 💫 💦 💨 💬 💭 💤"
-        ),
-        // Qo'llar, tana, odamlar
-        Category(
-            IconView.Type.HAND,
-            "👋 🤚 🖐 ✋ 🖖 👌 🤌 🤏 ✌ 🤞 🤟 🤘 🤙 👈 👉 👆 🖕 👇 ☝ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🤝 🙏 ✍ 💅 🤳 💪 🦾 🦿 🦵 🦶 👂 🦻 👃 🧠 🫀 🫁 🦷 🦴 👀 👁 👅 👄 👶 🧒 👦 👧 🧑 👱 👨 🧔 👩 🧓 👴 👵 🙍 🙎 🙅 🙆 💁 🙋 🧏 🙇 🤦 🤷 👮 🕵 💂 🥷 👷 🤴 👸 👳 👲 🧕 🤵 👰 🤰 🤱 👼 🎅 🤶 🦸 🦹 🧙 🧚 🧛 🧜 🧝 🧞 🧟 💆 💇 🚶 🧍 🧎 🏃 💃 🕺 👯 🧖 🧗 🏇 🏂 🏄 🚣 🏊 🚴 🚵 🤸 🤼 🤽 🤾 🤹 🧘 🛀 🛌 👭 👫 👬 💏 💑 👪 👣"
-        ),
-        // Hayvonlar va tabiat
-        Category(
-            IconView.Type.PAW,
-            "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐽 🐸 🐵 🐒 🦍 🦧 🐔 🐧 🐦 🐤 🐣 🐥 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🐝 🪱 🐛 🦋 🐌 🐞 🐜 🪰 🪲 🦟 🦗 🕷 🕸 🦂 🐢 🐍 🦎 🦖 🦕 🐙 🦑 🦐 🦞 🦀 🐡 🐠 🐟 🐬 🐳 🐋 🦈 🐊 🐅 🐆 🦓 🦒 🦘 🐘 🦣 🦏 🦛 🐪 🐫 🦙 🐃 🐂 🐄 🐎 🐖 🐏 🐑 🐐 🦌 🐕 🐩 🦮 🐈 🐓 🦃 🦚 🦜 🦢 🦩 🕊 🐇 🦝 🦨 🦡 🦫 🦦 🦥 🐁 🐀 🐿 🦔 🐾 🐉 🐲 🌵 🎄 🌲 🌳 🌴 🪵 🌱 🌿 ☘ 🍀 🎍 🎋 🍃 🍂 🍁 🍄 🐚 🌾 💐 🌷 🌹 🥀 🌺 🌸 🌼 🌻 🌞 🌝 🌛 🌜 🌚 🌕 🌖 🌗 🌘 🌑 🌒 🌓 🌔 🌙 🌎 🌍 🌏 🪐 ⭐ 🌟 ✨ ⚡ ☄ 🔥 🌪 🌈 ☀ 🌤 ⛅ 🌥 ☁ 🌦 🌧 ⛈ 🌩 🌨 ❄ ☃ ⛄ 🌬 💧 ☔ ☂ 🌊 🌫"
-        ),
-        // Ovqat va ichimliklar
-        Category(
-            IconView.Type.FOOD,
-            "🍇 🍈 🍉 🍊 🍋 🍌 🍍 🥭 🍎 🍏 🍐 🍑 🍒 🍓 🫐 🥝 🍅 🫒 🥥 🥑 🍆 🥔 🥕 🌽 🌶 🫑 🥒 🥬 🥦 🧄 🧅 🥜 🌰 🍞 🥐 🥖 🫓 🥨 🥯 🥞 🧇 🧀 🍖 🍗 🥩 🥓 🍔 🍟 🍕 🌭 🥪 🌮 🌯 🫔 🥙 🧆 🥚 🍳 🥘 🍲 🫕 🥣 🥗 🍿 🧈 🧂 🥫 🍱 🍘 🍙 🍚 🍛 🍜 🍝 🍠 🍢 🍣 🍤 🍥 🥮 🍡 🥟 🥠 🥡 🦪 🍦 🍧 🍨 🍩 🍪 🎂 🍰 🧁 🥧 🍫 🍬 🍭 🍮 🍯 🍼 🥛 ☕ 🫖 🍵 🍶 🍾 🍷 🍸 🍹 🍺 🍻 🥂 🥃 🥤 🧋 🧃 🧉 🧊 🥢 🍽 🍴 🥄"
-        ),
-        // Sport va o'yin-kulgi
-        Category(
-            IconView.Type.BALL,
-            "⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🎱 🪀 🏓 🏸 🏒 🏑 🥍 🏏 🥅 ⛳ 🪁 🏹 🎣 🤿 🥊 🥋 🎽 🛹 🛼 🛷 ⛸ 🥌 🎿 ⛷ 🏂 🪂 🏋 🤺 ⛹ 🏌 🏆 🥇 🥈 🥉 🏅 🎖 🏵 🎗 🎫 🎟 🎪 🎭 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🪘 🎷 🎺 🎸 🪕 🎻 🎲 ♟ 🎯 🎳 🎮 🎰 🧩 🎁 🎈 🎉 🎊 🎀 🎃 🎆 🎇 🧨 🎐 🎏 🎎 🎑"
-        ),
-        // Sayohat va joylar
-        Category(
-            IconView.Type.CAR,
-            "🚗 🚕 🚙 🚌 🚎 🏎 🚓 🚑 🚒 🚐 🛻 🚚 🚛 🚜 🦯 🦽 🦼 🛴 🚲 🛵 🏍 🛺 🚨 🚔 🚍 🚘 🚖 🚡 🚠 🚟 🚃 🚋 🚞 🚝 🚄 🚅 🚈 🚂 🚆 🚇 🚊 🚉 ✈ 🛫 🛬 🛩 💺 🛰 🚀 🛸 🚁 🛶 ⛵ 🚤 🛥 🛳 ⛴ 🚢 ⚓ ⛽ 🚧 🚦 🚥 🚏 🗺 🗿 🗽 🗼 🏰 🏯 🏟 🎡 🎢 🎠 ⛲ ⛱ 🏖 🏝 🏜 🌋 ⛰ 🏔 🗻 🏕 ⛺ 🏠 🏡 🏘 🏚 🏗 🏭 🏢 🏬 🏣 🏤 🏥 🏦 🏨 🏪 🏫 🏩 💒 🏛 ⛪ 🕌 🛕 🕍 🕋 ⛩ 🛤 🛣 🗾 🏞 🌅 🌄 🌠 🌇 🌆 🏙 🌃 🌌 🌉 🌁"
-        ),
-        // Buyumlar
-        Category(
-            IconView.Type.BULB,
-            "⌚ 📱 📲 💻 ⌨ 🖥 🖨 🖱 🕹 💽 💾 💿 📀 📼 📷 📸 📹 🎥 📽 🎞 📞 ☎ 📟 📠 📺 📻 🎙 🎚 🎛 🧭 ⏱ ⏲ ⏰ 🕰 ⌛ ⏳ 📡 🔋 🔌 💡 🔦 🕯 🪔 🧯 💸 💵 💴 💶 💷 💰 💳 💎 ⚖ 🧰 🔧 🔨 ⚒ 🛠 ⛏ 🔩 ⚙ 🧱 ⛓ 🧲 🔫 💣 🪓 🔪 🗡 ⚔ 🛡 🚬 ⚰ 🏺 🔮 📿 🧿 💈 ⚗ 🔭 🔬 🩹 🩺 💊 💉 🩸 🧬 🦠 🧫 🧪 🌡 🧹 🧺 🧻 🚽 🚰 🚿 🛁 🧼 🪒 🧽 🧴 🛎 🔑 🗝 🚪 🪑 🛋 🛏 🧸 🖼 🛍 🛒 ✉ 📩 📨 📧 📥 📤 📦 🏷 📪 📫 📬 📭 📮 📜 📃 📄 📑 🧾 📊 📈 📉 🗒 🗓 📆 📅 🗑 📇 🗃 🗳 🗄 📋 📁 📂 🗂 🗞 📰 📓 📔 📒 📕 📗 📘 📙 📚 📖 🔖 🧷 🔗 📎 🖇 📐 📏 🧮 📌 📍 ✂ 🖊 🖋 ✒ 🖌 🖍 📝 ✏ 🔍 🔎 🔏 🔐 🔒 🔓"
-        ),
-        // Belgilar
-        Category(
-            IconView.Type.HEART,
-            "❤ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 ❣ ☮ ✝ ☪ 🕉 ☸ ✡ 🔯 🕎 ☯ ⛎ ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ 🆔 ⚛ ☢ ☣ 📴 📳 ✴ 🆚 💮 🉐 ㊙ ㊗ 🅰 🅱 🆎 🆑 🅾 🆘 ❌ ⭕ 🛑 ⛔ 📛 🚫 ♨ 🚷 🚯 🚳 🚱 🔞 📵 🚭 ❗ ❕ ❓ ❔ ‼ ⁉ 🔅 🔆 〽 ⚠ 🚸 🔱 ⚜ 🔰 ♻ ✅ 💹 ❇ ✳ ❎ 🌐 💠 Ⓜ 🌀 🏧 🚾 ♿ 🅿 🛗 🛂 🛃 🛄 🛅 🚹 🚺 🚼 🚻 🚮 🎦 📶 ℹ 🔤 🔡 🔠 🆖 🆗 🆙 🆒 🆕 🆓 ▶ ⏸ ⏯ ⏹ ⏺ ⏭ ⏮ ⏩ ⏪ ⏫ ⏬ ◀ 🔼 🔽 ➡ ⬅ ⬆ ⬇ ↗ ↘ ↙ ↖ ↕ ↔ ↩ ↪ ⤴ ⤵ 🔀 🔁 🔂 🔄 🔃 🎵 🎶 ➕ ➖ ➗ ✖ ♾ 💲 💱 ™ © ® 〰 ➰ ➿ 🔚 🔙 🔛 🔝 🔜 ✔ ☑ 🔘 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟤 🔺 🔻 🔸 🔹 🔶 🔷 🔳 🔲 ▪ ▫ ◾ ◽ ◼ ◻ 🟥 🟧 🟨 🟩 🟦 🟪 ⬛ ⬜ 🟫 🔈 🔇 🔉 🔊 🔔 🔕 📣 📢 🗯 ♠ ♣ ♥ ♦ 🃏 🎴 🀄 🕐 🕑 🕒 🕓 🕔 🕕 🕖 🕗 🕘 🕙 🕚 🕛"
-        ),
-        // Bayroqlar
-        Category(
-            IconView.Type.FLAG,
-            "🏁 🚩 🎌 🏴 🏳 " + flags(
-                "UZ KZ KG TJ TM RU UA BY AZ AM GE TR IR AF PK IN CN JP KR MN SA AE EG QA KW JO IQ IL SY LB " +
-                    "US CA MX BR AR GB IE FR DE IT ES PT NL BE CH AT SE NO DK FI PL CZ GR BG RO HU RS HR LT LV EE " +
-                    "AU NZ ZA NG MA DZ TN ID MY SG TH VN PH BD KP CU CL CO PE VE"
-            )
-        )
-    )
+    /** Matn ko'rinishidagi belgini rangli emoji shakliga keltiradi. */
+    fun qualified(e: String): String = full[e.replace("\uFE0F", "")] ?: e
 }
