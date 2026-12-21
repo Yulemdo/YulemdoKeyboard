@@ -21,6 +21,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.yulemdokeyboard.AppStrings
 import com.yulemdokeyboard.MainActivity
+import com.yulemdokeyboard.MediaAccess
 import com.yulemdokeyboard.model.KeyData
 import com.yulemdokeyboard.model.KeyboardLayout
 import com.yulemdokeyboard.model.Languages
@@ -72,6 +73,7 @@ class YulemdoInputMethodService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        syncShotWatch()
         EmojiData.warmUp(this)   // emoji ro'yxati va glif tekshiruvi fonda tayyorlanadi: panel birinchi ochilganda qotmaydi
         try {
             clipManager = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -140,6 +142,7 @@ class YulemdoInputMethodService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        stopShotWatch()
         dismissPopups()
         worker.shutdown()
         try { clipManager?.removePrimaryClipChangedListener(clipListener) } catch (_: Exception) { }
@@ -171,6 +174,67 @@ class YulemdoInputMethodService : InputMethodService() {
      * Xavfsizlik: sozlamada o'chirilgan bo'lsa, nusxa "maxfiy" deb belgilangan bo'lsa (Android 13+,
      * masalan parol menejerlaridan) yoki joriy maydon parol maydoni bo'lsa - hech narsa saqlanmaydi.
      */
+    // ===== Skrinshotlarni avtomatik saqlash: galereyaga tushgan yangi skrinshot nusxalanganlar tarixiga qo'shiladi =====
+    private var shotObserver: android.database.ContentObserver? = null
+    private var lastShotId = -1L
+
+    private fun syncShotWatch() {
+        val want = TypingPrefs.clipOn(this) && TypingPrefs.clipImagesOn(this) && MediaAccess.has(this)
+        if (want) startShotWatch() else stopShotWatch()
+    }
+
+    private fun startShotWatch() {
+        if (shotObserver != null) return
+        try {
+            val o = object : android.database.ContentObserver(main) {
+                override fun onChange(selfChange: Boolean) { checkNewScreenshot() }
+            }
+            contentResolver.registerContentObserver(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, o)
+            shotObserver = o
+        } catch (_: Exception) { }
+    }
+
+    private fun stopShotWatch() {
+        shotObserver?.let { try { contentResolver.unregisterContentObserver(it) } catch (_: Exception) { } }
+        shotObserver = null
+    }
+
+    private fun checkNewScreenshot() {
+        if (!TypingPrefs.clipOn(this) || !TypingPrefs.clipImagesOn(this)) return
+        val app = applicationContext
+        worker.execute {
+            try {
+                val base = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                val since = System.currentTimeMillis() / 1000 - 20
+                val proj = arrayOf(
+                    android.provider.MediaStore.Images.Media._ID,
+                    android.provider.MediaStore.Images.Media.DISPLAY_NAME,
+                    android.provider.MediaStore.Images.Media.DATE_ADDED,
+                    android.provider.MediaStore.Images.Media.DATA
+                )
+                app.contentResolver.query(
+                    base, proj, "${android.provider.MediaStore.Images.Media.DATE_ADDED} >= ?", arrayOf(since.toString()),
+                    "${android.provider.MediaStore.Images.Media.DATE_ADDED} DESC"
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val id = c.getLong(0)
+                        val hint = ((c.getString(1) ?: "") + " " + (c.getString(3) ?: "")).lowercase()
+                        if (!(hint.contains("screenshot") || hint.contains("screen_shot") || hint.contains("skrin") || hint.contains("скриншот"))) continue
+                        if (id <= lastShotId) continue
+                        lastShotId = id
+                        val uri = android.content.ContentUris.withAppendedId(base, id)
+                        if (ClipStorage.addImage(app, uri)) {
+                            main.post { if (::clipPanel.isInitialized && clipPanel.visibility == View.VISIBLE) clipPanel.refresh() }
+                        }
+                        break
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("Yulemdo", "screenshot watch", e)
+            }
+        }
+    }
+
     private var lastImageUri: String? = null
     private var selfClipUri: String? = null   // o'zimiz qo'ygan rasm nusxasi qayta saqlanmasin
 
@@ -591,6 +655,7 @@ class YulemdoInputMethodService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         editorInfo = info
+        syncShotWatch()   // ruxsat endi berilgan / sozlama o'zgargan bo'lishi mumkin
         if (::root.isInitialized && builtNight != KeyboardView.isNight(this)) rebuildInput()
         resetTyping()
         hideEmoji()

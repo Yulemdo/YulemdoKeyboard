@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.yulemdokeyboard.AppStrings
+import com.yulemdokeyboard.MediaAccess
 
 /** Uch nuqta tugmasi ochadigan "Bo'limlar" sahifasi (klaviatura o'rnida). */
 class SectionsPanel(context: Context, private val onBack: () -> Unit) : ScrollView(context) {
@@ -134,6 +135,8 @@ class SectionsPanel(context: Context, private val onBack: () -> Unit) : ScrollVi
         ) { on ->
             TypingPrefs.setClipImages(context, on)
             if (!on) ClipStorage.clearRecentImages(context)
+            // Skrinshotlarni avtomatik saqlash uchun galereyaga kirish ruxsati kerak (bir marta so'raladi)
+            else if (!MediaAccess.has(context)) MediaAccess.request(context)
         }
     }
 }
