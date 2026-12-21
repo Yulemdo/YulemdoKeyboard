@@ -67,7 +67,7 @@ class EmojiPanel(
         selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
         visibility = GONE
     }
-    private val browseBox = LinearLayout(context).apply { orientation = VERTICAL; clipChildren = false; clipToPadding = false }
+    private val browseBox = LinearLayout(context).apply { orientation = VERTICAL; clipChildren = true; clipToPadding = true }
     private val queryText = TextView(context)
     private val closeIcon = IconView(context, IconView.Type.CLOSE, iconColor)
     private val resultsRow = LinearLayout(context).apply { orientation = HORIZONTAL }
@@ -81,11 +81,16 @@ class EmojiPanel(
     init {
         EmojiData.load(context)
         orientation = VERTICAL
-        clipChildren = false
-        clipToPadding = false
+        clipChildren = true
+        clipToPadding = true
         setBackgroundColor(KeyboardView.backgroundColorFor(context))
         scroll.isVerticalScrollBarEnabled = false
         scroll.overScrollMode = OVER_SCROLL_NEVER
+        // Emojilar o'z maydonidan tashqariga (qidiruv paneli va pastki panel ustiga) chiqib ketmasin: qat'iy kesish
+        for (v in listOf<View>(scroll, allList)) {
+            v.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
+            v.clipToOutline = true
+        }
 
         // Qidiruv maydoni (tepada): bossangiz qidiruv rejimi ochiladi
         addView(buildSearchRow(), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (46 * dp).toInt()))
@@ -134,6 +139,8 @@ class EmojiPanel(
         updateQueryText()
 
         return LinearLayout(context).apply {
+            // To'liq yopiq fon + shisha (xira) maydon: orqasidan hech narsa ko'rinmaydi, emojilar ustiga chiqmaydi
+            setBackgroundColor(KeyboardView.backgroundColorFor(context))
             setPadding((8 * dp).toInt(), (4 * dp).toInt(), (8 * dp).toInt(), (4 * dp).toInt())
             addView(row, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
