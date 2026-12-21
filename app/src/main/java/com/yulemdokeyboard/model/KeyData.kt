@@ -62,10 +62,11 @@ fun defaultUzbekLayout(): KeyboardLayout {
     // Emoji tugmasi endi klaviatura tepasidagi panelda. Vergul space'ning chap tomonida.
     keys.add(KeyData("", SpecialCodes.LANG_SWITCH, row = 3, col = 1, isSpecial = true))
     keys.add(KeyData(",", ",", row = 3, col = 2))
-    keys.add(KeyData("", SpecialCodes.SPACE, row = 3, col = 3, width = 3.4f, isSpecial = true))
+    keys.add(KeyData("", SpecialCodes.SPACE, row = 3, col = 3, width = 2.8f, isSpecial = true))
     keys.add(KeyData(TUTUQ, TUTUQ, row = 3, col = 4))
     keys.add(KeyData(".", ".", row = 3, col = 5))
-    keys.add(KeyData("", SpecialCodes.ENTER, row = 3, col = 6, width = 1.6f, isSpecial = true))
+    keys.add(KeyData("?", "?", row = 3, col = 6))
+    keys.add(KeyData("", SpecialCodes.ENTER, row = 3, col = 7, width = 1.6f, isSpecial = true))
 
     return KeyboardLayout(name = "Özbek (standart)", rows = 4, cols = 11, keys = keys)
 }

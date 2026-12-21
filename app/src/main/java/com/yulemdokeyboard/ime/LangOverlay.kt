@@ -180,12 +180,10 @@ class LangOverlay(
         strokeWidth = 1f * d
         color = if (night) Color.parseColor("#33FFFFFF") else Color.parseColor("#22000000")
     }
-    private val shadowPaint = Paint().apply {
-        shader = LinearGradient(
-            0f, 0f, 0f, shadowH,
-            if (night) Color.parseColor("#88000000") else Color.parseColor("#44000000"),
-            Color.TRANSPARENT, Shader.TileMode.CLAMP
-        )
+    // Soya panel konturi bo'ylab (yumaloq burchaklar bilan) chiziladi; to'rtburchak soya burchaklarda xunuk edi
+    private val shadowStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
     }
     private val panelPath = Path()
     private val panelRect = RectF()
@@ -347,10 +345,15 @@ class LangOverlay(
         panelPath.reset()
         panelPath.addRoundRect(panelRect, radii, Path.Direction.CW)
 
-        canvas.save()
-        canvas.translate(0f, bottom)
-        canvas.drawRect(0f, 0f, w, shadowH, shadowPaint)
-        canvas.restore()
+        val layerA = ((if (night) 0x16 else 0x0E) * p).toInt()
+        for (i in 6 downTo 1) {
+            shadowStroke.strokeWidth = i * 2.6f * d
+            shadowStroke.color = layerA shl 24
+            canvas.save()
+            canvas.translate(0f, 3f * d)
+            canvas.drawPath(panelPath, shadowStroke)
+            canvas.restore()
+        }
 
         canvas.drawPath(panelPath, panelPaint)
         canvas.drawPath(panelPath, rimPaint)

@@ -38,6 +38,23 @@ class KeyboardView @JvmOverloads constructor(
     private val labelAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 160
         addUpdateListener { labelAlpha = it.animatedValue as Float; invalidate() }
+        // Animatsiya tugasa yoki bekor bo'lsa harflar har doim to'liq ko'rinadi
+        addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(a: android.animation.Animator) { labelAlpha = 1f; invalidate() }
+            override fun onAnimationCancel(a: android.animation.Animator) { labelAlpha = 1f; invalidate() }
+        })
+    }
+    // Uzoq vaqt ishlatilmaganda animator to'xtab qolsa ham harflar yo'qolib qolmasligi uchun zaxira
+    private val labelReset = Runnable { labelAnim.cancel(); labelAlpha = 1f; invalidate() }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) {
+            removeCallbacks(labelReset)
+            labelAnim.cancel()
+            labelAlpha = 1f
+            invalidate()
+        }
     }
 
     var layoutModel: KeyboardLayout? = null
@@ -48,6 +65,8 @@ class KeyboardView @JvmOverloads constructor(
                 labelAnim.cancel()
                 labelAlpha = 0.2f
                 labelAnim.start()
+                removeCallbacks(labelReset)
+                postDelayed(labelReset, 400L)
             }
             requestLayout()
             computeRects()
@@ -345,12 +364,13 @@ class KeyboardView @JvmOverloads constructor(
                         key.isSpecial -> 14f * sp
                         else -> 21f * sp
                     }
-                    val fade = !key.isSpecial && labelAlpha < 1f
+                    val fade = !key.isSpecial && labelAlpha < 1f && labelAnim.isStarted
                     if (fade) textPaint.alpha = (255 * labelAlpha).toInt()
                     canvas.drawText(label, cx, ty, textPaint)
                     if (fade) textPaint.alpha = 255
                 }
-                hints[key]?.let {
+                hints[key]?.let { raw ->
+                    val it = if (shiftOn) raw.uppercase() else raw
                     if (key.code == "\u02BB") {
                         hintPaint.textAlign = Paint.Align.CENTER
                         canvas.drawText(it, rect.centerX(), rect.bottom - 7f * dp, hintPaint)
@@ -531,7 +551,8 @@ class KeyboardView @JvmOverloads constructor(
     // Uzoq bosilganda (380ms) pop-up raqamga almashadi - nima yozilishini oldindan ko'rsatadi
     private val hintPreviewRunnable = Runnable {
         val k = previewKey ?: return@Runnable
-        val h = hints[k] ?: return@Runnable
+        val h0 = hints[k] ?: return@Runnable
+        val h = if (shiftOn) h0.uppercase() else h0     // shift yoqilgan bo'lsa (masalan, rus Ё, Ъ) katta harf
         if (pressedKey != k) return@Runnable
         // Samsung kabi pop-up: [harf | raqam], raqam olov rangda ajralib turadi. Raqam darhol yoziladi
         showHintPopup(k, h)
@@ -715,6 +736,7 @@ class KeyboardView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         releaseAnim.cancel()
+        removeCallbacks(labelReset)
         labelAnim.cancel()
         labelAlpha = 1f
         stopRepeat()
