@@ -30,6 +30,7 @@ class IntroActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_RELANG = "relang"
+        private const val REQ_MEDIA = 7
     }
 
     private var page = 0
@@ -280,9 +281,12 @@ class IntroActivity : AppCompatActivity() {
         val nextPill = pill(if (last) p.start else p.next, filled = true) {
             if (!isStepDone(page)) return@pill   // amal bajarilmagan bo'lsa o'tib bo'lmaydi
             if (last) {
-                AppStrings.setIntroDone(this)
-                startActivity(Intent(this, MainActivity::class.java))
-                finish()
+                // Skrinshotlar uchun ruxsat: javobdan keyin (rad etilsa ham) ilova ochiladi
+                if (MediaAccess.has(this)) openMain()
+                else {
+                    getSharedPreferences("yulemdo_typing", MODE_PRIVATE).edit().putBoolean("asked_media", true).apply()
+                    requestPermissions(arrayOf(MediaAccess.permission), REQ_MEDIA)
+                }
             } else {
                 page++
                 render()
@@ -294,6 +298,17 @@ class IntroActivity : AppCompatActivity() {
             topMargin = px(18)
         })
         updateNextState()
+    }
+
+    private fun openMain() {
+        AppStrings.setIntroDone(this)
+        startActivity(Intent(this, MainActivity::class.java))
+        finish()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MEDIA) openMain()
     }
 
     // ===== Qadam bajarilganini tekshirish =====

@@ -281,7 +281,8 @@ class YulemdoInputMethodService : InputMethodService() {
         } catch (_: Exception) { }
     }
 
-    private fun captureClip() {
+    /** fromOpen = true: bo'lim ochilganda tekshirish. Oldin ko'rilgan nusxa qayta qo'shilmaydi (o'chirilgani qaytib kelmaydi). */
+    private fun captureClip(fromOpen: Boolean = false) {
         try {
             if (!TypingPrefs.clipOn(this)) return
             val cm = clipManager ?: return
@@ -292,9 +293,14 @@ class YulemdoInputMethodService : InputMethodService() {
                     ?.getBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, false) == true
                 if (sensitive) return
             }
-            if (isPasswordField(currentInputEditorInfo)) return
             val item = clip.getItemAt(0)
             val desc = clip.description
+            val time = if (Build.VERSION.SDK_INT >= 26) desc.timestamp else 0L
+            val sig = "$time:${(item.uri?.toString() ?: item.text?.toString() ?: "").hashCode()}"
+            val prefs = getSharedPreferences("yulemdo_typing", MODE_PRIVATE)
+            if (fromOpen && prefs.getString("last_clip_sig", null) == sig) return
+            prefs.edit().putString("last_clip_sig", sig).apply()
+            if (isPasswordField(currentInputEditorInfo)) return
             val uri = item.uri
             val isImage = (0 until desc.mimeTypeCount).any { desc.getMimeType(it).startsWith("image/") } ||
                 (uri != null && try { contentResolver.getType(uri)?.startsWith("image/") == true } catch (_: Exception) { false })
@@ -1059,7 +1065,7 @@ class YulemdoInputMethodService : InputMethodService() {
         askMediaOnce()
         syncShotWatch()
         checkNewScreenshot()
-        captureClip()
+        captureClip(fromOpen = true)
         hideStrip()
         sectionsPanel.visibility = View.GONE
         clipPanel.setLang(lang)
