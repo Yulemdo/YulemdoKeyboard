@@ -146,5 +146,33 @@ class SectionsPanel(context: Context, private val onOneHand: () -> Unit, private
             // Skrinshotlarni avtomatik saqlash uchun galereyaga kirish ruxsati kerak (bir marta so'raladi)
             else if (!MediaAccess.has(context)) MediaAccess.request(context)
         }
+
+        // Lug'at manbalari va litsenziyalar: bosilganda matn ochiladi / yopiladi
+        val licText = TextView(context).apply {
+            textSize = 11f
+            setTextColor(fg)
+            setPadding(px(14), px(8), px(14), px(8))
+            visibility = GONE
+        }
+        box.addView(TextView(context).apply {
+            text = tr("Litsenziyalar", "Лицензии", "Licenses", "Licenziyalar")
+            textSize = 16f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(fg)
+            setPadding(px(14), px(14), px(14), px(14))
+            background = com.yulemdokeyboard.WarmBg(night, 16 * d, d)
+            setOnClickListener {
+                if (licText.text.isEmpty()) licText.text = licenses()
+                licText.visibility = if (licText.visibility == VISIBLE) GONE else VISIBLE
+            }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+        box.addView(licText, LinearLayout.LayoutParams(-1, -2))
     }
+
+    private fun licenses(): String = listOf("NOTICE.txt", "LICENSE-MIT-sozlik.txt", "LICENSE-GPL-3_0.txt")
+        .joinToString("\n\n") { name ->
+            try {
+                context.assets.open("dict/$name").bufferedReader().use { it.readText() }
+            } catch (_: Exception) { "" }
+        }
 }
