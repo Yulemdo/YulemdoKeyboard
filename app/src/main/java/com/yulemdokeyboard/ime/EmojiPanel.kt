@@ -67,7 +67,7 @@ class EmojiPanel(
         selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
         visibility = GONE
     }
-    private val browseBox = LinearLayout(context).apply { orientation = VERTICAL; clipChildren = true; clipToPadding = true }
+    private val browseBox = LinearLayout(context).apply { orientation = VERTICAL; clipChildren = false; clipToPadding = false }
     private val queryText = TextView(context)
     private val closeIcon = IconView(context, IconView.Type.CLOSE, iconColor)
     private val resultsRow = LinearLayout(context).apply { orientation = HORIZONTAL }
@@ -81,8 +81,10 @@ class EmojiPanel(
     init {
         EmojiData.load(context)
         orientation = VERTICAL
-        clipChildren = true
-        clipToPadding = true
+        // Pastki bo'limlar panelidagi ikonkalar kattalashganda panel chegarasidan chiqib ketishi uchun kesish o'chiq.
+        // Emojilar ro'yxati esa alohida (outline bo'yicha) kesiladi - ular qidiruv paneli ustiga chiqmaydi.
+        clipChildren = false
+        clipToPadding = false
         setBackgroundColor(KeyboardView.backgroundColorFor(context))
         scroll.isVerticalScrollBarEnabled = false
         scroll.overScrollMode = OVER_SCROLL_NEVER
