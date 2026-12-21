@@ -389,7 +389,7 @@ class ClipboardPanel(
             gravity = Gravity.CENTER_VERTICAL
             elevation = 8 * dp
             setPadding((3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt())
-            background = com.yulemdokeyboard.Ui.glassPopup(night, 14 * dp, dp)
+            background = com.yulemdokeyboard.WarmBg(night, 14 * dp, dp)
         }
         actions.forEachIndexed { i, (label, run) ->
             if (i > 0) box.addView(View(context).apply { setBackgroundColor(tileBorder) },

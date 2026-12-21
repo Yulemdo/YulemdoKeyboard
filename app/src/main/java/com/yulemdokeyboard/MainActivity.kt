@@ -284,27 +284,9 @@ class MainActivity : AppCompatActivity() {
 
     // ===== Ilova tilini tanlash: intro'siz, oddiy ro'yxat =====
     private fun showAppLanguageDialog() {
-        val dlg = android.app.Dialog(this)
-        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         val cur = AppStrings.getLang(this) ?: AppStrings.UZ
-        val r = Ui.dp(this, 26).toFloat()
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pd = Ui.dp(this@MainActivity, 18)
-            setPadding(pd, pd, pd, pd)
-            background = GradientDrawable().apply {
-                cornerRadius = r
-                setColor(Ui.BG)
-                setStroke(Ui.dp(this@MainActivity, 1), Ui.RIM)
-            }
-        }
-        box.addView(TextView(this).apply {
-            text = tr("Tilni tanlang", "Выберите язык", "Choose language", "Tildi saylań")
-            setTextColor(Ui.TEXT_PRIMARY)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(Ui.dp(this@MainActivity, 4), 0, 0, Ui.dp(this@MainActivity, 8))
-        })
+        var dlg: android.app.Dialog? = null
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val items = listOf(
             Triple(AppStrings.UZ, "Özbekça", "V3"),
             Triple(AppStrings.UZ2, "O\u02BBzbekcha", "V2"),
@@ -326,7 +308,7 @@ class MainActivity : AppCompatActivity() {
                     // Klaviatura tili ham shu bo'ladi va yoqiladi (avvalgi intro bilan bir xil natija)
                     LayoutStorage.setLanguage(this@MainActivity, id)
                     LayoutStorage.setLanguageEnabled(this@MainActivity, id, true)
-                    dlg.dismiss()
+                    dlg?.dismiss()
                     if (id != cur) recreate()
                 }
             }
@@ -344,18 +326,14 @@ class MainActivity : AppCompatActivity() {
             })
             row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
             if (on) row.addView(StatusIcon(this, true), LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)))
-            box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)).apply {
+            list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)).apply {
                 topMargin = Ui.dp(this@MainActivity, 8)
             })
         }
-        dlg.setContentView(box)
-        dlg.window?.apply {
-            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-            val w = minOf(Ui.dp(this@MainActivity, 340), (resources.displayMetrics.widthPixels * 0.9f).toInt())
-            setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT)
-            setDimAmount(0.6f)
-        }
-        dlg.show()
+        dlg = StyledDialog.Builder(this)
+            .title(tr("Tilni tanlang", "Выберите язык", "Choose language", "Tildi saylań"))
+            .view(list)
+            .show()
     }
 
     // ===== Hamburger menyu =====
@@ -610,7 +588,7 @@ class MainActivity : AppCompatActivity() {
                 setOnCheckedChangeListener { v, checked ->
                     if (!LayoutStorage.setLanguageEnabled(this@MainActivity, l, checked)) {
                         v.isChecked = true   // oxirgi yoniq tilni o'chirib bo'lmaydi
-                        Toast.makeText(this@MainActivity, lastLangMessage(), Toast.LENGTH_SHORT).show()
+                        StyledDialog.toast(this@MainActivity, lastLangMessage())
                     }
                 }
             }

@@ -23,7 +23,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import android.content.res.ColorStateList
@@ -147,10 +146,10 @@ class LayoutEditorActivity : AppCompatActivity() {
                 "4. Tap a key on the grid to remove it. Undo brings it back.",
                 "4. Tordaǵí túymeni bassańíz óshedi. «Artqa» túymesi qaytaradí.")
         )
-        AlertDialog.Builder(this)
-            .setTitle(tr("Yöriqnoma", "Справка", "How to use", "Qollanba"))
-            .setMessage(lines.joinToString("\n\n"))
-            .setPositiveButton("OK", null)
+        StyledDialog.Builder(this)
+            .title(tr("Yöriqnoma", "Справка", "How to use", "Qollanba"))
+            .message(lines.joinToString("\n\n"))
+            .button("OK", primary = true)
             .show()
     }
 
@@ -366,12 +365,13 @@ class LayoutEditorActivity : AppCompatActivity() {
     /** Saqlanmagan o'zgarish bo'lsa so'raydi, keyin [then] ni bajaradi. */
     private fun confirmLeave(then: () -> Unit) {
         if (!isDirty()) { then(); return }
-        AlertDialog.Builder(this)
-            .setTitle(tr("Saqlanmagan özgarişlar", "Несохранённые изменения", "Unsaved changes", "Saqlanbaǵan ózgerisler"))
-            .setMessage(currentTitle())
-            .setPositiveButton(tr("Saqlaş", "Сохранить", "Save", "Saqlaw")) { _, _ -> if (save()) then() }
-            .setNegativeButton(tr("Saqlamasdan", "Не сохранять", "Discard", "Saqlamastan")) { _, _ -> then() }
-            .setNeutralButton(tr("Bekor", "Отмена", "Cancel", "Biykar")) { d, _ -> d.dismiss() }
+        StyledDialog.Builder(this)
+            .title(tr("Saqlanmagan özgarişlar", "Несохранённые изменения", "Unsaved changes", "Saqlanbaǵan ózgerisler"))
+            .message(currentTitle())
+            .button(tr("Saqlaş", "Сохранить", "Save", "Saqlaw"), primary = true) { if (save()) then(); true }
+            .button(tr("Saqlamasdan", "Не сохранять", "Discard", "Saqlamastan")) { then(); true }
+            .button(tr("Bekor", "Отмена", "Cancel", "Biykar"))
+            .stacked()
             .show()
     }
 
@@ -381,17 +381,26 @@ class LayoutEditorActivity : AppCompatActivity() {
             val input = EditText(this).apply {
                 setSingleLine()
                 hint = tr("Til nomi (masalan: Mening tilim)", "Название языка", "Language name", "Til atí")
-                setPadding(dp(20), dp(14), dp(20), dp(14))
+                setHintTextColor(Ui.TEXT_SECONDARY)
+                setTextColor(Ui.TEXT_PRIMARY)
+                textSize = 16f
+                background = Ui.glass(this@LayoutEditorActivity, 16)
+                setPadding(dp(18), dp(14), dp(18), dp(14))
             }
-            AlertDialog.Builder(this)
-                .setTitle(tr("Yangi til", "Новый язык", "New language", "Taza til"))
-                .setView(input)
-                .setPositiveButton("OK") { _, _ ->
+            StyledDialog.Builder(this)
+                .title(tr("Yangi til", "Новый язык", "New language", "Taza til"))
+                .view(input)
+                .button(tr("Bekor", "Отмена", "Cancel", "Biykar"))
+                .button("OK", primary = true) {
                     val name = input.text.toString().trim()
-                    if (name.isEmpty()) toast(tr("Nom yozing", "Введите название", "Enter a name", "Atín jazíń"))
-                    else chooseTemplate(name)
+                    if (name.isEmpty()) {
+                        toast(tr("Nom yozing", "Введите название", "Enter a name", "Atín jazíń"))
+                        false
+                    } else {
+                        chooseTemplate(name)
+                        true
+                    }
                 }
-                .setNegativeButton(tr("Bekor", "Отмена", "Cancel", "Biykar"), null)
                 .show()
         }
     }
@@ -400,9 +409,10 @@ class LayoutEditorActivity : AppCompatActivity() {
         val labels = arrayOf(
             tr("Böş (0 dan boşlaş)", "Пустая (с нуля)", "Blank (from scratch)", "Bos (0 den)")
         ) + Languages.builtin.map { tr("Nusxa: ", "Копия: ", "Copy of: ", "Nusqa: ") + Languages.nativeName(it) }
-        AlertDialog.Builder(this)
-            .setTitle(tr("Boşlanğiç joylaşuv", "Начальная раскладка", "Starting layout", "Baslanǵísh jaylasíw"))
-            .setItems(labels) { _, i ->
+        val b = StyledDialog.Builder(this)
+            .title(tr("Boşlanğiç joylaşuv", "Начальная раскладка", "Starting layout", "Baslanǵísh jaylasíw"))
+        labels.forEachIndexed { i, label ->
+            b.item(label) {
                 val layout = if (i == 0) blankLayout(name) else {
                     val src = LayoutStorage.getLayoutFor(this, Languages.builtin[i - 1])
                     KeyboardLayout(name, src.rows, src.cols, src.keys.map { it.copy() }.toMutableList())
@@ -410,20 +420,22 @@ class LayoutEditorActivity : AppCompatActivity() {
                 val id = LayoutStorage.addCustomLanguage(this, name, layout)
                 loadLanguage(id)
             }
-            .show()
+        }
+        b.show()
     }
 
     private fun confirmDeleteLanguage(id: String) {
-        AlertDialog.Builder(this)
-            .setTitle(Languages.nativeName(id))
-            .setMessage(tr("Bu til va uning joylaşuvi öçiriladi.", "Этот язык и его раскладка будут удалены.",
+        StyledDialog.Builder(this)
+            .title(Languages.nativeName(id))
+            .message(tr("Bu til va uning joylaşuvi öçiriladi.", "Этот язык и его раскладка будут удалены.",
                 "This language and its layout will be deleted.", "Bul til hám oníń jaylasíwí óshiriledi."))
-            .setPositiveButton(tr("Öçiriş", "Удалить", "Delete", "Óshiriw")) { _, _ ->
+            .button(tr("Bekor", "Отмена", "Cancel", "Biykar"))
+            .button(tr("Öçiriş", "Удалить", "Delete", "Óshiriw"), primary = true) {
                 val wasCurrent = id == curLang
                 LayoutStorage.deleteCustomLanguage(this, id)
                 if (wasCurrent) loadLanguage(Languages.UZ) else renderLangBar()
+                true
             }
-            .setNegativeButton(tr("Bekor", "Отмена", "Cancel", "Biykar"), null)
             .show()
     }
 
@@ -846,7 +858,7 @@ class LayoutEditorActivity : AppCompatActivity() {
         refreshStatus()
     }
 
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    private fun toast(s: String) = StyledDialog.toast(this, s)
 }
 
 

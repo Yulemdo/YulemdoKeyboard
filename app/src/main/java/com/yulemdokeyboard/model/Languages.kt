@@ -59,7 +59,7 @@ private fun letterLayout(
     r0: List<String>,
     r1: List<String>,
     r2: List<String>,
-    bottomExtras: List<String> = listOf(",", ".", "?")
+    bottomExtras: List<String> = listOf(",", ".")
 ): KeyboardLayout {
     val keys = mutableListOf<KeyData>()
     r0.forEachIndexed { i, c -> keys.add(KeyData(c, c, row = 0, col = i)) }

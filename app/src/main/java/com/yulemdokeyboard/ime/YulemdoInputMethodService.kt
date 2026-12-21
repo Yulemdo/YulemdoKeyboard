@@ -157,7 +157,7 @@ class YulemdoInputMethodService : InputMethodService() {
         noticeView = null
         builtNight = KeyboardView.isNight(this)
         keyboardView = KeyboardView(this)
-        keyboardView.onKeyPressed = { key -> handleKey(key) }
+        keyboardView.onKeyPressed = { key -> try { handleKey(key) } catch (e: Exception) { android.util.Log.w("Yulemdo", "key error", e) } }
 
         emojiPanel = EmojiPanel(
             this,
@@ -344,7 +344,7 @@ class YulemdoInputMethodService : InputMethodService() {
             gravity = Gravity.CENTER
             setTextColor(if (night) Color.WHITE else Color.BLACK)
             setPadding((18 * d).toInt(), (8 * d).toInt(), (18 * d).toInt(), (8 * d).toInt())
-            background = com.yulemdokeyboard.Ui.glassPopup(night, 20 * d, d)
+            background = com.yulemdokeyboard.WarmBg(night, 20 * d, d)
             elevation = 8 * d
             alpha = 0f
         }
@@ -419,7 +419,7 @@ class YulemdoInputMethodService : InputMethodService() {
             isVerticalScrollBarEnabled = false
             setPadding(pad, pad, pad, pad)
             elevation = 8 * d
-            background = com.yulemdokeyboard.Ui.glassPopup(night, 16 * d, d)
+            background = com.yulemdokeyboard.WarmBg(night, 16 * d, d)
             addView(grid)
         }
         grid.measure(
@@ -511,8 +511,8 @@ class YulemdoInputMethodService : InputMethodService() {
         1 to listOf(
             "1234567890".map { it.toString() },
             listOf("-", "+", "@", "#", "$", "€", "£", "&", "_", "(", ")"),
-            listOf("[", "]", "/", "*", "\"", "'", ":", ";", "!", "~", "="),
-            listOf("^", "%", "<", ">", "{", "}", "\\", "|", "`", "•")
+            listOf("[", "]", "/", "*", "\"", "'", ":", ";", "!", "?", "="),
+            listOf("^", "%", "<", ">", "{", "}", "\\", "|", "`", "~")
         ),
         2 to listOf(
             listOf("¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹", "⁰"),
@@ -528,7 +528,7 @@ class YulemdoInputMethodService : InputMethodService() {
         )
     )
 
-    // Pastki qatordagi "?" tugmasi: faqat 1-sahifada "?", qolgan sahifalarda shu joyda boshqa belgi
+    // Eski (saqlangan) joylashuvlarda pastki qatorda "?" bo'lsa: 1-sahifada "?", qolgan sahifalarda shu joyda boshqa belgi
     private val symQuestion = mapOf(1 to "?", 2 to "\u00BF", 3 to "\u00A1")
 
     // O'tish tugmasi (shift o'rnida): 1 -> 2 -> 3 -> 1
@@ -549,9 +549,8 @@ class YulemdoInputMethodService : InputMethodService() {
         val base = withNumberRow(letterLayout())
         val spaceRow = base.keys.firstOrNull { it.code == SpecialCodes.SPACE }?.row ?: Int.MAX_VALUE
         val hasQ = base.keys.any { it.row == spaceRow && !it.isSpecial && it.code == "?" }
-        val pools = symPools.getValue(pageNo).toMutableList()
-        // Pastki qatorda "?" bo'lmagan (o'z) joylashuvda "?" 1-sahifadan yo'qolmasin
-        if (pageNo == 1 && !hasQ) pools[3] = listOf("?") + pools[3]
+        // "?" 1-sahifaning belgilar qatorida turadi; pastki qatorda ham bo'lsa (eski joylashuv) takrorlanmasin
+        val pools = symPools.getValue(pageNo).map { row -> if (hasQ) row.map { c -> if (c == "?") "\u00A6" else c } else row }
         val used = IntArray(pools.size)
         val (toggleLabel, toggleCode) = symToggles.getValue(pageNo)
         val q = symQuestion.getValue(pageNo)
