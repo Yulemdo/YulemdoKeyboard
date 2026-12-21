@@ -269,7 +269,7 @@ class GlassBackground(private val night: Boolean) : Drawable() {
     override fun draw(canvas: Canvas) {
         val b = bounds
         canvas.drawColor(base)
-        val t = android.os.SystemClock.uptimeMillis().toFloat()
+        val t = android.os.SystemClock.uptimeMillis().toFloat() * 0.4f   // fon tezligi: 0.4 = 2,5 baravar sekin
         val big = maxOf(b.width(), b.height()).toFloat()
         for (bl in blobs) {
             val ang = t * bl.speed * 6.2832f + bl.phase

@@ -11,8 +11,8 @@ object TypingPrefs {
     fun setDict(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("dict", on).apply()
     fun setAuto(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("auto", on).apply()
 
-    /** Bir qo'l rejimi (standart holda yoqiq) va klaviatura qaysi tomonda turishi. */
-    fun oneHandOn(ctx: Context) = prefs(ctx).getBoolean("one_hand", true)
+    /** Bir qo'l rejimi (standart holda o'chiq) va klaviatura qaysi tomonda turishi. */
+    fun oneHandOn(ctx: Context) = prefs(ctx).getBoolean("one_hand", false)
     fun setOneHand(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("one_hand", on).apply()
     fun oneHandLeft(ctx: Context) = prefs(ctx).getBoolean("one_hand_left", false)
     fun setOneHandLeft(ctx: Context, left: Boolean) = prefs(ctx).edit().putBoolean("one_hand_left", left).apply()
