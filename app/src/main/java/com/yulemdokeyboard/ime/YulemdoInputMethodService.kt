@@ -844,7 +844,7 @@ class YulemdoInputMethodService : InputMethodService() {
     }
 
     private fun dictActive() = suggestionsAllowed && !searchMode && fontStyle == null &&
-        Dictionary.supports(lang) && TypingPrefs.dictOn(this)
+        Dictionary.supports(this, lang) && TypingPrefs.dictOn(this)
 
     private fun isWordChar(c: Char) = c.isLetter() || c == '\'' || c == '\u2019' || c == '\u2018' || c == '\u02BB' || c == '\u02BC'
 

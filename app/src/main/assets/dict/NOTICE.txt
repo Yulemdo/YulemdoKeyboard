@@ -15,3 +15,7 @@ Manbalar:
   https://github.com/shagalalab/sozlik-android  (sozlik.json so'z boshlari, MIT, (c) 2018 Shag'ala Lab)
 O'zgartirishlar: eski apostrofli imlo (a' g' n' o' u' ı) yangi harflarga o'girildi (á ǵ ń ó ú í),
 so'zlar chastotasi bo'yicha tartiblandi, kamida 3 marta uchragan so'zlar va lug'at so'z boshlari olindi.
+
+ru.txt - rus so'zlari (70 000 ta, chastota bo'yicha tartiblangan).
+Manba: wordfreq (https://github.com/rspeer/wordfreq), ma'lumotlari CC BY-SA 4.0.
+O'zgartirishlar: faqat kirill harflaridan iborat so'zlar qoldirildi.

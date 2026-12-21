@@ -143,12 +143,33 @@ class SuggestEngine(words: List<String>, private val suffixes: List<String> = UZ
             else -> word
         }
 
+        /** ЙЦУКЕН klaviaturasida yonma-yon harflar (rus va o'zbek kirill uchun). */
+        private fun cyrillicNear(): Map<Char, String> {
+            val rows = listOf("йцукенгшщзхъ", "фывапролджэ", "ячсмитьбю")
+            val m = HashMap<Char, StringBuilder>()
+            fun link(a: Char, b: Char) {
+                m.getOrPut(a) { StringBuilder() }.append(b)
+                m.getOrPut(b) { StringBuilder() }.append(a)
+            }
+            rows.forEachIndexed { r, row ->
+                row.forEachIndexed { i, c ->
+                    if (i + 1 < row.length) link(c, row[i + 1])
+                    if (r + 1 < rows.size) {
+                        val below = rows[r + 1]
+                        if (i < below.length) link(c, below[i])
+                        if (i >= 1 && i - 1 < below.length) link(c, below[i - 1])
+                    }
+                }
+            }
+            return m.mapValues { it.value.toString() }
+        }
+
         private val NEAR: Map<Char, String> = mapOf(
             'q' to "wea", 'w' to "qes", 'e' to "wrsd", 'r' to "etdf", 't' to "ryfg", 'y' to "tugh", 'u' to "yihj",
             'i' to "uojk", 'o' to "ipkl", 'p' to "ol", 'a' to "qsz", 's' to "adwz", 'd' to "sfex", 'f' to "dgrc",
             'g' to "fhtv", 'h' to "gjyb", 'j' to "hkun", 'k' to "jlim", 'l' to "kop", 'z' to "asx", 'x' to "zcd",
             'c' to "xvf", 'v' to "cbg", 'b' to "vnh", 'n' to "bmj", 'm' to "nk"
-        )
+        ) + cyrillicNear()
 
         /** O'zbek (lotin va kirill) qo'shimchalari. */
         val UZ_SUFFIXES = listOf(
@@ -160,6 +181,12 @@ class SuggestEngine(words: List<String>, private val suffixes: List<String> = UZ
             "ган", "япти", "япман", "моқда", "са", "сак", "йди", "ади", "иб", "гина", "ча"
         )
     
+        /** Rus qo'shimchalari (eng keng tarqalgan tugatmalar; asosiy so'z shakllari lug'atning o'zida bor). */
+        val RU_SUFFIXES = listOf(
+            "ом", "ой", "ам", "ах", "ов", "ей", "ого", "ему", "ым", "ых", "ая", "ое", "ые", "ую", "ами", "ями",
+            "ться", "ется", "ают", "ает", "ала", "али", "ало", "ять", "ить", "ешь", "ишь", "ете", "ите"
+        )
+
         /** Ingliz qo'shimchalari (tutuq belgisi unify() dan keyingi shaklda). */
         val EN_SUFFIXES = listOf(
             "s", "es", "ed", "d", "ing", "ly", "er", "ers", "est", "ness", "ment", "ments", "able", "ful", "less",

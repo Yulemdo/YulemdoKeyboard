@@ -87,11 +87,62 @@ object LayoutStorage {
         val list = getCustomLanguages(context).filter { it.first != id }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val enabled = getEnabledLanguages(context).filter { it != id }
-        prefs.edit().remove(customKey(id))
+        prefs.edit().remove(customKey(id)).remove(dictKey(id))
             .putString("enabled_langs", enabled.joinToString(","))
             .apply()
+        try { userDictFile(context, id).delete() } catch (_: Exception) { }
         saveCustomLanguages(context, list)
         if (getLanguage(context) == id) setLanguage(context, Languages.UZ)
+    }
+
+    // ===== O'z til lug'ati =====
+    private fun dictKey(lang: String) = "dict_src_$lang"
+
+    /** "" - lug'atsiz, "builtin:<til>" - tayyor lug'at, "file" - foydalanuvchi yuklagan .txt. */
+    fun getDictSource(context: Context, lang: String): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(dictKey(lang), "") ?: ""
+
+    fun setDictSource(context: Context, lang: String, src: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(dictKey(lang), src).apply()
+    }
+
+    fun userDictFile(context: Context, lang: String): java.io.File =
+        java.io.File(java.io.File(context.filesDir, "userdict").apply { mkdirs() }, "$lang.txt")
+
+    fun deleteUserDict(context: Context, lang: String) {
+        try { userDictFile(context, lang).delete() } catch (_: Exception) { }
+    }
+
+    /**
+     * Tanlangan .txt fayldan so'zlarni o'qib, ilova ichiga saqlaydi.
+     * Format: UTF-8, har qatorda bitta so'z (eng ko'p ishlatiladigani birinchi). "so'z  son" ko'rinishi ham mumkin:
+     * u holda son bo'yicha kamayish tartibida saralanadi. Saqlangan so'zlar sonini qaytaradi (10 tadan kam bo'lsa saqlanmaydi).
+     */
+    fun importUserDict(context: Context, lang: String, uri: android.net.Uri): Int {
+        val words = LinkedHashMap<String, Long>()
+        var hasCount = false
+        val stream = context.contentResolver.openInputStream(uri) ?: return 0
+        stream.bufferedReader(Charsets.UTF_8).useLines { seq ->
+            for (raw in seq) {
+                if (words.size >= 300_000) break
+                val line = raw.trim().trimStart('\uFEFF')
+                if (line.isEmpty() || line.startsWith("#")) continue
+                val parts = line.split(Regex("[\\s,;]+"))
+                val w = parts[0].lowercase()
+                if (w.length !in 2..40) continue
+                if (w.any { !(it.isLetter() || it == '\'' || it == '\u02BC' || it == '\u02BB' || it == '\u2019') }) continue
+                var c = 0L
+                if (parts.size > 1) parts[1].toLongOrNull()?.let { c = it; hasCount = true }
+                if (w !in words) words[w] = c
+            }
+        }
+        var list = words.entries.toList()
+        if (hasCount) list = list.sortedByDescending { it.value }
+        if (list.size < 10) return list.size
+        userDictFile(context, lang).bufferedWriter(Charsets.UTF_8).use { out ->
+            list.forEach { out.write(it.key); out.newLine() }
+        }
+        return list.size
     }
 
     // ===== Mening belgilarim (paste qilingan, barcha tillar uchun umumiy) =====
