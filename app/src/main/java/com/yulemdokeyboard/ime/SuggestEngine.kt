@@ -10,6 +10,15 @@ class SuggestEngine(words: List<String>, private val suffixes: List<String> = UZ
     private val byRank: Array<String> = words.toTypedArray()
     private val keys: Array<String> = Array(byRank.size) { fold(byRank[it]) }
     private val sorted: IntArray = byRank.indices.sortedBy { keys[it] }.toIntArray()
+    /** Kalit uzunligi bo'yicha indeks: similar() faqat uzunligi yaqin so'zlarni ko'radi (butun ro'yxatni emas). */
+    private val byLen: Array<IntArray> = run {
+        val counts = IntArray(MAX_KEY + 1)
+        for (k in keys) if (k.length <= MAX_KEY) counts[k.length]++
+        val arr = Array(MAX_KEY + 1) { IntArray(counts[it]) }
+        val fill = IntArray(MAX_KEY + 1)
+        for (i in keys.indices) { val l = keys[i].length; if (l <= MAX_KEY) arr[l][fill[l]++] = i }
+        arr
+    }
     private val known: HashSet<String> = byRank.mapTo(HashSet(byRank.size * 2)) { unify(it) }
 
     class Result(val list: List<String>, val correction: String?)
@@ -73,9 +82,14 @@ class SuggestEngine(words: List<String>, private val suffixes: List<String> = UZ
         var prev2 = FloatArray(64)
         var prev = FloatArray(64)
         var cur = FloatArray(64)
-        for (i in keys.indices) {
+        if (key.length > MAX_KEY) return emptyList()
+        val lo = maxOf(0, key.length - 2)
+        val hi = minOf(MAX_KEY, key.length + 2)
+        for (len in lo..hi) {
+            // uzunlik farqi har bir harf uchun kamida 0.6 turadi: byudjetdan oshsa, bu guruhni o'tkazib yuboramiz
+            if (kotlin.math.abs(len - key.length) * 0.6f > max) continue
+            for (i in byLen[len]) {
             val w = keys[i]
-            if (kotlin.math.abs(w.length - key.length) > 2 || w.length > 60 || key.length > 60) continue
             for (j in 0..w.length) prev[j] = j.toFloat()
             var alive = true
             var a = 1
@@ -106,6 +120,7 @@ class SuggestEngine(words: List<String>, private val suffixes: List<String> = UZ
             // Birinchi harf kamdan-kam xato yoziladi
             val first = if (w.isNotEmpty() && w[0] != key[0]) 0.4f else 0f
             found.add(Match(i, cost + first, cost + first + kotlin.math.ln(i + 10f) * 0.09f))
+            }
         }
         found.sortBy { it.score }
         return found.take(6)
@@ -119,6 +134,8 @@ class SuggestEngine(words: List<String>, private val suffixes: List<String> = UZ
     }
 
     companion object {
+        private const val MAX_KEY = 60
+
         /** Tutuq va okina belgisining barcha ko'rinishlarini bittaga keltiradi. */
         fun unify(s: String): String = s.replace('\'', '\u02BC').replace('\u2019', '\u02BC')
             .replace('\u2018', '\u02BC').replace('\u02BB', '\u02BC').replace('`', '\u02BC')

@@ -593,11 +593,8 @@ class EmojiPanel(
         if (changedView === this && visibility == VISIBLE && currentIndex == RECENT_INDEX && !searching) select(RECENT_INDEX)
     }
 
-    private fun supported(list: List<String>): List<String> {
-        if (Build.VERSION.SDK_INT < 23) return list
-        val p = Paint()
-        return list.filter { p.hasGlyph(it) }
-    }
+    /** Qurilma chiza oladigan emojilar; natija EmojiData'da keshlangan (asosiy oqimda qayta hisoblanmaydi). */
+    private fun supported(list: List<String>): List<String> = list.filter { EmojiData.hasGlyph(it) }
 
     private companion object {
         const val RECENT_INDEX = -1
@@ -623,6 +620,7 @@ object EmojiData {
         private set
 
     /** Emojilarning to'liq ro'yxati assets/emoji dan bir marta o'qiladi. */
+    @Synchronized
     fun load(ctx: Context) {
         if (categories.isNotEmpty()) return
         fun lines(name: String) = ctx.assets.open("emoji/$name").bufferedReader().useLines { l -> l.filter { it.isNotBlank() }.toList() }
@@ -634,6 +632,35 @@ object EmojiData {
             Category(icon, parts.filter { it[0].toInt() == i }.joinToString(" ") { it[1] })
         }
         EmojiSearch.load(data, lines("synonyms.txt"))
+    }
+
+    private val glyphCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private val glyphPaint = Paint()
+    @Volatile private var warming = false
+
+    /** Qurilma shrifti shu emojini chiza oladimi (bir marta hisoblanib eslab qolinadi). */
+    fun hasGlyph(e: String): Boolean {
+        if (Build.VERSION.SDK_INT < 23) return true
+        glyphCache[e]?.let { return it }
+        val ok = synchronized(glyphPaint) { glyphPaint.hasGlyph(e) }
+        glyphCache[e] = ok
+        return ok
+    }
+
+    /** Emoji ma'lumoti va shrift tekshiruvini FONDA oldindan tayyorlaydi (klaviatura ochilganda bir marta chaqiriladi). */
+    fun warmUp(ctx: Context) {
+        if (warming) return
+        warming = true
+        val app = ctx.applicationContext
+        Thread {
+            try {
+                load(app)
+                for (c in categories) for (e in c.emojis.split(" ")) if (e.isNotBlank()) hasGlyph(e)
+                for (v in skins.values) for (e in v) hasGlyph(e)
+            } catch (e: Exception) {
+                android.util.Log.w("Yulemdo", "emoji warm-up", e)
+            }
+        }.start()
     }
 
     /** Matn ko'rinishidagi belgini rangli emoji shakliga keltiradi. */

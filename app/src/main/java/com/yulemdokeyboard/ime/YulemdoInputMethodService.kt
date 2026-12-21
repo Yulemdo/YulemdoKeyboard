@@ -72,6 +72,7 @@ class YulemdoInputMethodService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        EmojiData.warmUp(this)   // emoji ro'yxati va glif tekshiruvi fonda tayyorlanadi: panel birinchi ochilganda qotmaydi
         try {
             clipManager = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
             clipManager?.addPrimaryClipChangedListener(clipListener)
@@ -1156,7 +1157,23 @@ class YulemdoInputMethodService : InputMethodService() {
     private var lastOut: String = ""   // oxirgi yozilgan belgi (shriftlangan ko'rinishda)
 
     /** Oxirgi harf holatini tozalaydi: boshqa maydon, emoji yoki paste'dan keyin "sh" kabi juftlik noto'g'ri ishlamasin. */
-    private fun resetTyping() { lastChar = ' '; lastLen = 1; lastOut = "" }
+    private fun resetTyping() { lastChar = ' '; lastLen = 1; lastOut = ""; lastDigraph = null }
+
+    /** Oxirgi almashtirish: (almashtirilgan belgi ko'rinishi, foydalanuvchi yozgan asl juftlik). Backspace shuni qaytaradi. */
+    private var lastDigraph: Pair<String, String>? = null
+
+    /** ş/ç/ö/ğ ga almashtirilgandan keyin darhol o'chirish bosilsa - asl ikki harf ("sh", "ch", "oʻ", "gʻ") qaytadi. */
+    private fun undoDigraph(): Boolean {
+        val (put, original) = lastDigraph ?: return false
+        lastDigraph = null
+        val ic = currentInputConnection ?: return false
+        if (ic.getTextBeforeCursor(put.length, 0)?.toString() != put) return false
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(put.length, 0)
+        ic.commitText(original, 1)
+        ic.endBatchEdit()
+        return true
+    }
 
     private fun commitWithDigraphCheck(ic: android.view.inputmethod.InputConnection, text: String) {
         if (lang == Languages.UZ && text.length == 1) {
@@ -1166,12 +1183,14 @@ class YulemdoInputMethodService : InputMethodService() {
             val before = if (match != null) ic.getTextBeforeCursor(lastOut.length.coerceAtLeast(1), 0)?.toString() else null
             if (match != null && before == lastOut) {
                 // Oldingi harf shriftlangan bo'lsa, u bir necha belgidan iborat bo'lishi mumkin
+                val original = lastOut + FontStyles.apply(fontStyle, text)
                 ic.deleteSurroundingText(lastLen, 0)
                 val out = FontStyles.apply(fontStyle, match.result.toString())
                 ic.commitText(out, 1)
                 lastChar = match.result
                 lastLen = out.length
                 lastOut = out
+                lastDigraph = out to original
                 return
             }
         }
@@ -1180,6 +1199,7 @@ class YulemdoInputMethodService : InputMethodService() {
         lastChar = if (text.length == 1) text[0] else ' '
         lastLen = out.length
         lastOut = out
+        lastDigraph = null
     }
 
     private fun handleKey(key: KeyData) {
@@ -1187,7 +1207,7 @@ class YulemdoInputMethodService : InputMethodService() {
         val ic = currentInputConnection ?: return
         when (key.code) {
             SpecialCodes.BACKSPACE -> {
-                if (!undoCorrection()) deleteBackward()
+                if (!undoCorrection() && !undoDigraph()) deleteBackward()
                 resetTyping()
                 maybeAutoCapitalize()
             }
