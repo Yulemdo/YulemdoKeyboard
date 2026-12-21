@@ -3,7 +3,6 @@ package com.yulemdokeyboard.ime
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
@@ -11,12 +10,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.GridLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.PopupWindow
 import android.widget.Toast
 import com.yulemdokeyboard.AppStrings
 import com.yulemdokeyboard.model.Languages
@@ -85,42 +81,69 @@ object ClipStorage {
 
 /** Klaviatura tilida (uz / kaa / en / ru) yozuvlar. */
 private class ClipStrings(
-    val recent: String, val pinned: String, val empty: String,
+    val tabRecent: String, val tabPinned: String,
+    val emptyRecent: String, val emptyRecentHint: String,
+    val emptyPinned: String, val emptyPinnedHint: String,
     val showFull: String, val showLess: String, val limit: String,
-    val delete: String, val select: String, val pin: String, val unpin: String, val cancel: String,
+    val delete: String, val pin: String, val unpin: String,
+    val selectAll: String, val clearAll: String, val confirmClear: String, val cancel: String,
+    val kText: String, val kLink: String, val kMail: String, val kPhone: String, val kNum: String, val chars: String,
     val selectedFmt: (Int) -> String
 )
 
 private fun clipStrings(lang: String): ClipStrings {
     val u = { v3: String -> AppStrings.uzFor(lang, v3) }
     return when (lang) {
-    Languages.RU -> ClipStrings(
-        "Недавно скопированное", "Закреплённые", "Пока пусто",
-        "Показать полностью", "Свернуть", "Лимит закреплённых — 25. Сначала удалите лишнее",
-        "Удалить", "Выбрать", "Закрепить", "Открепить", "Отмена",
-        { n -> "Выбрано: $n" }
-    )
-    Languages.EN -> ClipStrings(
-        "Recently copied", "Pinned", "Nothing here yet",
-        "Show full", "Show less", "Pin limit is 25. Remove some first",
-        "Delete", "Select", "Pin", "Unpin", "Cancel",
-        { n -> "$n selected" }
-    )
-    Languages.KAA -> ClipStrings(
-        "Sońǵí kóshirilgenler", "Bekitilgen", "Házirshe bos",
-        "Tolíq kóriw", "Qísqartíw", "Bekitiw limiti — 25. Aldín artíqmashín óshiriń",
-        "Óshiriw", "Belgilew", "Bekitiw", "Bekitiwden alíw", "Bekor etiw",
-        { n -> "$n belgilendi" }
-    )
-    else -> ClipStrings(
-        u("Yaqinda nusxalanganlar"), u("Mahkamlanganlar"), u("Hozirça heç narsa yöq"),
-        u("Töliq körsatiş"), u("Yiğiş"), u("Mahkamlanganlar limiti — 25 ta. Avval keraksizlarini öçiring"),
-        u("Öçiriş"), u("Tanlaş"), u("Mahkamlaş"), u("Mahkamdan çiqariş"), u("Bekor qiliş"),
-        { n -> "$n ta tanlandi" }
-    )
+        Languages.RU -> ClipStrings(
+            "Недавние", "Закреплённые",
+            "Пока пусто", "Скопированный текст появится здесь",
+            "Нет закреплённых", "Закрепите важное — оно не удалится само",
+            "Полностью", "Свернуть", "Лимит закреплённых — 25. Сначала удалите лишнее",
+            "Удалить", "Закрепить", "Открепить",
+            "Все", "Очистить", "Подтвердить", "Отмена",
+            "Текст", "Ссылка", "Почта", "Телефон", "Число", "симв.",
+            { n -> "Выбрано: $n" }
+        )
+        Languages.EN -> ClipStrings(
+            "Recent", "Pinned",
+            "Nothing here yet", "Copied text will show up here",
+            "No pinned items", "Pin what you need — it never expires",
+            "Show full", "Show less", "Pin limit is 25. Remove some first",
+            "Delete", "Pin", "Unpin",
+            "Select all", "Clear", "Confirm", "Cancel",
+            "Text", "Link", "Email", "Phone", "Number", "chars",
+            { n -> "$n selected" }
+        )
+        Languages.KAA -> ClipStrings(
+            "Sońǵí", "Bekitilgen",
+            "Házirshe bos", "Kóshirilgen tekst usı jerde kórinedi",
+            "Bekitilgen joq", "Áhmiyetli tekstti bekitiń — ol óshpeydi",
+            "Tolíq", "Qísqartíw", "Bekitiw limiti — 25. Aldín artíqmashín óshiriń",
+            "Óshiriw", "Bekitiw", "Bekitiwden alíw",
+            "Barlíǵí", "Tazalaw", "Tastıyıqlań", "Bekor etiw",
+            "Tekst", "Siltew", "Pochta", "Telefon", "San", "belgi",
+            { n -> "$n belgilendi" }
+        )
+        else -> ClipStrings(
+            u("Yaqinda"), u("Mahkamlangan"),
+            u("Hozirça heç narsa yöq"), u("Nusxalagan matnlaringiz şu yerda saqlanadi"),
+            u("Mahkamlangan matn yöq"), u("Muhim matnni mahkamlang — u heç qaçon öçmaydi"),
+            u("Töliq"), u("Yiğiş"), u("Mahkamlanganlar limiti — 25 ta. Avval keraksizlarini öçiring"),
+            u("Öçiriş"), u("Mahkamlaş"), u("Mahkamdan çiqariş"),
+            u("Hammasi"), u("Tozalaş"), u("Tasdiqlang"), u("Bekor qiliş"),
+            u("Matn"), u("Havola"), u("Poçta"), u("Telefon"), u("Raqam"), u("belgi"),
+            { n -> u("$n ta tanlandi") }
+        )
     }
 }
 
+/**
+ * Nusxalanganlar paneli.
+ *  - Tepada: klaviaturaga qaytish, ikki bo'limli tanlagich (Yaqinda / Mahkamlangan), panelni kattalashtirish, tozalash.
+ *  - Har bir yozuv - to'liq kenglikdagi karta: matn (3 qatorgacha, "Töliq" bilan ochiladi), turi va uzunligi.
+ *  - Karta ustiga bosilsa matn yoziladi; o'ng tomonda ko'rinib turgan "mahkamlash" va "öçiriş" tugmalari bor.
+ *  - Kartani bosib turilsa belgilash rejimi yoqiladi: bir nechtasini tanlab birga mahkamlash / öçirish mumkin.
+ */
 class ClipboardPanel(
     context: Context,
     var baseHeight: Int,
@@ -128,85 +151,68 @@ class ClipboardPanel(
     private val onBack: () -> Unit
 ) : LinearLayout(context) {
 
-    private val dp = resources.displayMetrics.density
-    private var lang = Languages.UZ
-    private var longMode = false   // false: bitta qatorli qisqa ro'yxat, true: uzun (katta) setka
+    private companion object {
+        const val TAB_RECENT = 0
+        const val TAB_PINNED = 1
+        const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+        const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+    }
 
-    // Belgilash rejimi: bir nechta katakchani tanlab, birga amal bajarish uchun
+    private val dp = resources.displayMetrics.density
+    private fun px(v: Int) = (v * dp).toInt()
+    private fun px(v: Float) = (v * dp).toInt()
+
+    private var lang = Languages.UZ
+    private var tab = TAB_RECENT
+    private var tall = false                 // true: panel balandroq (1.75x)
     private var selecting = false
     private val selected = LinkedHashSet<String>()
-    private var menu: PopupWindow? = null
+    private val expanded = HashSet<String>() // "Töliq" bosilgan kartalar
+    private var confirmClear = false
     private var ready = false
 
-    private val night = KeyboardView.isNight(context)
-    private val fg = if (night) Color.parseColor("#FFFFFF") else Color.parseColor("#000000")
-    private val sub = if (night) Color.parseColor("#8C8C8C") else Color.parseColor("#6B6B6B")
-    private val tileBg = if (night) Color.parseColor("#111111") else Color.WHITE
-    private val tileSelBg = if (night) Color.parseColor("#2A2A2A") else Color.parseColor("#EDEDED")
-    private val tileBorder = if (night) Color.parseColor("#44FFFFFF") else Color.parseColor("#33000000")
+    private var night = true
+    private var fg = Color.WHITE
+    private var sub = Color.GRAY
+    private var onFg = Color.BLACK           // fg rangidagi fon ustidagi yozuv rangi
 
-    private val tile = (66 * dp).toInt()
-    private val gap = (4 * dp).toInt()
+    private val header = LinearLayout(context)
+    private val scroll = ScrollView(context)
+    private val list = LinearLayout(context)
 
-    private val recentTitle = TextView(context)
-    private val pinnedTitle = TextView(context)
-    private val toggleBtn = TextView(context)
-    private val clearBtn = IconView(context, IconView.Type.TRASH, fg)
-    private val recentHolder = FrameLayout(context)
-    private val pinnedHolder = HorizontalScrollView(context)
+    private val resetConfirm = Runnable { confirmClear = false; refresh() }
+
+    private val urlRe = Regex("^(https?://|www\\.)\\S+$", RegexOption.IGNORE_CASE)
+    private val mailRe = Regex("^[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+$")
+    private val phoneRe = Regex("^\\+?[\\d\\s().-]{7,20}$")
+    private val numRe = Regex("^[\\d\\s.,]+$")
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(KeyboardView.backgroundColorFor(context))
+        header.orientation = HORIZONTAL
+        header.gravity = Gravity.CENTER_VERTICAL
+        header.setPadding(px(8), 0, px(8), 0)
+        addView(header, LayoutParams(MATCH, px(44)))
 
-        val h1 = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        // Klaviaturaga qaytish: "ABC" yozuvi o'rniga klaviatura ikonkasi
-        val backBtn = FrameLayout(context).apply {
-            background = pillBackground()
-            isClickable = true
-            addView(IconView(context, IconView.Type.KEYBOARD, fg), FrameLayout.LayoutParams(-1, -1))
-            setOnClickListener { if (selecting) exitSelection() else onBack() }
-        }
-        h1.addView(backBtn, LayoutParams((52 * dp).toInt(), (30 * dp).toInt()).apply { marginStart = (8 * dp).toInt() })
-        recentTitle.apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTextColor(sub)
-            typeface = Typeface.DEFAULT_BOLD
-            isSingleLine = true
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding((10 * dp).toInt(), 0, (6 * dp).toInt(), 0)
-        }
-        h1.addView(recentTitle, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        stylePill(toggleBtn)
-        toggleBtn.setOnClickListener { setLongMode(!longMode) }
-        h1.addView(toggleBtn, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (30 * dp).toInt()).apply { marginEnd = (4 * dp).toInt() })
-        clearBtn.setOnClickListener { ClipStorage.clearRecent(context); refresh() }
-        h1.addView(clearBtn, LayoutParams((40 * dp).toInt(), (40 * dp).toInt()))
-        addView(h1, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (40 * dp).toInt()))
+        list.orientation = VERTICAL
+        list.setPadding(0, px(2), 0, px(8))
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.overScrollMode = OVER_SCROLL_NEVER
+        scroll.isFillViewport = true
+        scroll.addView(list, FrameLayout.LayoutParams(MATCH, WRAP))
+        addView(scroll, LayoutParams(MATCH, 0, 1f))
 
-        addView(recentHolder, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-
-        pinnedTitle.apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTextColor(sub)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding((12 * dp).toInt(), 0, 0, 0)
-        }
-        addView(pinnedTitle, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (26 * dp).toInt()))
-        pinnedHolder.isFillViewport = true
-        pinnedHolder.isHorizontalScrollBarEnabled = false
-        pinnedHolder.overScrollMode = OVER_SCROLL_NEVER
-        addView(pinnedHolder, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tile + 2 * gap + (4 * dp).toInt()))
+        applyTheme()
         ready = true
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         if (ready && visibility != View.VISIBLE) {
-            dismissMenu()
             selecting = false
             selected.clear()
+            confirmClear = false
+            removeCallbacks(resetConfirm)
         }
     }
 
@@ -216,17 +222,313 @@ class ClipboardPanel(
     fun applyBaseHeight(h: Int) {
         baseHeight = h
         layoutParams?.let {
-            it.height = if (longMode) baseHeight * 7 / 4 else baseHeight
+            it.height = if (tall) baseHeight * 7 / 4 else baseHeight
             layoutParams = it
         }
     }
 
-    private fun setLongMode(v: Boolean) {
-        longMode = v
+    private fun setTall(v: Boolean) {
+        tall = v
         layoutParams?.let {
             it.height = if (v) baseHeight * 7 / 4 else baseHeight
             layoutParams = it
         }
+        refresh()
+    }
+
+    private fun applyTheme() {
+        night = KeyboardView.isNight(context)
+        fg = if (night) Color.WHITE else Color.BLACK
+        onFg = if (night) Color.BLACK else Color.WHITE
+        sub = Color.parseColor(if (night) "#8C8C8C" else "#6B6B6B")
+        setBackgroundColor(KeyboardView.backgroundColorFor(context))
+    }
+
+    private fun pillBg() = com.yulemdokeyboard.GlassDrawable(night, 16 * dp, dp)
+
+    // ===== Yig'ish =====
+    fun refresh() {
+        if (!ready) return
+        applyTheme()
+        val s = clipStrings(lang)
+        val recent = ClipStorage.recent(context)
+        val pinned = ClipStorage.pinned(context)
+        val items = if (tab == TAB_RECENT) recent else pinned
+        selected.retainAll(items.toSet())
+        if (selecting && selected.isEmpty()) selecting = false
+        expanded.retainAll((recent + pinned).toSet())
+        if (tab != TAB_RECENT || recent.isEmpty()) confirmClear = false
+
+        buildHeader(s, recent.size, pinned.size, items)
+        buildList(s, items)
+    }
+
+    // ===== Tepa qator =====
+    private fun hp(w: Int, h: Int) = LayoutParams(px(w), px(h))
+
+    private fun iconBtn(type: IconView.Type, desc: String, filled: Boolean = false, onClick: () -> Unit): View =
+        FrameLayout(context).apply {
+            background = pillBg()
+            contentDescription = desc
+            addView(IconView(context, type, fg, filled), FrameLayout.LayoutParams(MATCH, MATCH))
+            setOnClickListener { com.yulemdokeyboard.Haptics.tick(context); onClick() }
+        }
+
+    private fun textPill(label: String, onClick: () -> Unit): TextView = TextView(context).apply {
+        text = label
+        gravity = Gravity.CENTER
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(fg)
+        isSingleLine = true
+        setPadding(px(12), 0, px(12), 0)
+        background = pillBg()
+        setOnClickListener { com.yulemdokeyboard.Haptics.tick(context); onClick() }
+    }
+
+    private fun buildHeader(s: ClipStrings, recentCount: Int, pinnedCount: Int, items: List<String>) {
+        header.removeAllViews()
+        if (selecting) {
+            header.addView(iconBtn(IconView.Type.CLOSE, s.cancel) { exitSelection() }, hp(44, 32).apply { marginEnd = px(4) })
+            header.addView(TextView(context).apply {
+                text = s.selectedFmt(selected.size)
+                setTextColor(fg)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                typeface = Typeface.DEFAULT_BOLD
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(px(8), 0, px(6), 0)
+            }, LayoutParams(0, WRAP, 1f))
+            if (selected.size < items.size) {
+                header.addView(textPill(s.selectAll) {
+                    selected.addAll(items); refresh()
+                }, LayoutParams(WRAP, px(32)).apply { marginEnd = px(6) })
+            }
+            val pinning = tab == TAB_RECENT
+            header.addView(
+                iconBtn(IconView.Type.PIN, if (pinning) s.pin else s.unpin, filled = !pinning) {
+                    val targets = selected.toList()
+                    if (pinning) pinTexts(targets, s) else unpinTexts(targets)
+                    finishAction()
+                }, hp(40, 32).apply { marginEnd = px(6) }
+            )
+            header.addView(iconBtn(IconView.Type.TRASH, s.delete) {
+                removeTexts(selected.toList()); finishAction()
+            }, hp(40, 32))
+            return
+        }
+
+        header.addView(iconBtn(IconView.Type.KEYBOARD, "ABC") { onBack() }, hp(52, 32))
+        header.addView(tabsView(s, recentCount, pinnedCount), LayoutParams(0, px(32), 1f).apply {
+            marginStart = px(8); marginEnd = px(8)
+        })
+        header.addView(TextView(context).apply {
+            text = if (tall) "\u25BC" else "\u25B2"
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextColor(fg)
+            background = pillBg()
+            setOnClickListener { com.yulemdokeyboard.Haptics.tick(context); setTall(!tall) }
+        }, hp(34, 32))
+
+        if (tab == TAB_RECENT && recentCount > 0) {
+            if (confirmClear) {
+                header.addView(textPill(s.confirmClear) {
+                    removeCallbacks(resetConfirm)
+                    confirmClear = false
+                    ClipStorage.clearRecent(context)
+                    refresh()
+                }, LayoutParams(WRAP, px(32)).apply { marginStart = px(6) })
+            } else {
+                header.addView(iconBtn(IconView.Type.TRASH, s.clearAll) {
+                    confirmClear = true
+                    removeCallbacks(resetConfirm)
+                    postDelayed(resetConfirm, 2500)
+                    refresh()
+                }, hp(40, 32).apply { marginStart = px(6) })
+            }
+        }
+    }
+
+    /** Ikki bo'limli tanlagich: faol bo'lim to'liq oq/qora, ustidagi yozuv teskari rangda. */
+    private fun tabsView(s: ClipStrings, recentCount: Int, pinnedCount: Int): View {
+        val wrap = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            background = pillBg()
+            setPadding(px(2), px(2), px(2), px(2))
+        }
+        fun t(label: String, count: Int, idx: Int) = TextView(context).apply {
+            val on = tab == idx
+            text = "$label  $count"
+            gravity = Gravity.CENTER
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(if (on) onFg else fg)
+            if (on) background = GradientDrawable().apply { cornerRadius = 100 * dp; setColor(fg) }
+            setOnClickListener {
+                if (tab != idx) {
+                    com.yulemdokeyboard.Haptics.tick(context)
+                    tab = idx
+                    confirmClear = false
+                    scroll.scrollTo(0, 0)
+                    refresh()
+                }
+            }
+        }
+        wrap.addView(t(s.tabRecent, recentCount, TAB_RECENT), LayoutParams(0, MATCH, 1f))
+        wrap.addView(t(s.tabPinned, pinnedCount, TAB_PINNED), LayoutParams(0, MATCH, 1f))
+        return wrap
+    }
+
+    // ===== Ro'yxat =====
+    private fun buildList(s: ClipStrings, items: List<String>) {
+        list.removeAllViews()
+        if (items.isEmpty()) {
+            list.addView(emptyState(s), LayoutParams(MATCH, MATCH))
+            return
+        }
+        items.forEach { t ->
+            list.addView(card(t, s), LayoutParams(MATCH, WRAP).apply { setMargins(px(8), px(3), px(8), px(3)) })
+        }
+    }
+
+    private fun emptyState(s: ClipStrings): View = LinearLayout(context).apply {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER
+        val pinnedTab = tab == TAB_PINNED
+        addView(IconView(context, if (pinnedTab) IconView.Type.PIN else IconView.Type.CLIPBOARD, sub),
+            LayoutParams(px(44), px(44)))
+        addView(TextView(context).apply {
+            text = if (pinnedTab) s.emptyPinned else s.emptyRecent
+            setTextColor(fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }, LayoutParams(WRAP, WRAP).apply { topMargin = px(4) })
+        addView(TextView(context).apply {
+            text = if (pinnedTab) s.emptyPinnedHint else s.emptyRecentHint
+            setTextColor(sub)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            gravity = Gravity.CENTER
+            setPadding(px(24), 0, px(24), 0)
+        }, LayoutParams(WRAP, WRAP).apply { topMargin = px(2) })
+    }
+
+    private fun kindOf(t: String, s: ClipStrings): String {
+        val x = t.trim()
+        val digits = x.count { it.isDigit() }
+        return when {
+            urlRe.matches(x) -> s.kLink
+            mailRe.matches(x) -> s.kMail
+            phoneRe.matches(x) && digits >= 7 && (x.startsWith("+") || digits >= 9) -> s.kPhone
+            numRe.matches(x) && digits > 0 -> s.kNum
+            else -> s.kText
+        }
+    }
+
+    /**
+     * To'liq kenglikdagi karta. Bosish: matnni yozadi (belgilash rejimida - belgilaydi / olib tashlaydi).
+     * Bosib turish: belgilash rejimini yoqadi. O'ngda: mahkamlash va öçiriş tugmalari.
+     */
+    private fun card(text: String, s: ClipStrings): View {
+        val isPinned = tab == TAB_PINNED
+        val sel = selecting && selected.contains(text)
+        val open = expanded.contains(text)
+        val longText = text.length > 110 || text.count { it == '\n' } >= 3
+
+        val row = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = px(54)
+            background = com.yulemdokeyboard.GlassDrawable(night, 12 * dp, dp, accent = sel)
+            setPadding(px(12), px(6), px(4), px(6))
+            isClickable = true
+            setOnClickListener {
+                if (selecting) toggleSelect(text)
+                else { com.yulemdokeyboard.Haptics.tick(context); onPaste(text) }
+            }
+            setOnLongClickListener {
+                com.yulemdokeyboard.Haptics.tick(context, long = true)
+                if (selecting) toggleSelect(text)
+                else { selecting = true; selected.clear(); selected.add(text); refresh() }
+                true
+            }
+        }
+
+        val col = LinearLayout(context).apply { orientation = VERTICAL }
+        col.addView(TextView(context).apply {
+            this.text = text
+            setTextColor(fg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setLineSpacing(0f, 1.08f)
+            maxLines = if (open) 60 else 3
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        val meta = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        meta.addView(TextView(context).apply {
+            this.text = "${kindOf(text, s)} \u00B7 ${text.length} ${s.chars}"
+            setTextColor(sub)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            isSingleLine = true
+        })
+        if (longText && !selecting) {
+            meta.addView(TextView(context).apply {
+                this.text = if (open) s.showLess else s.showFull
+                setTextColor(fg)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(px(12), px(4), px(10), px(2))
+                setOnClickListener {
+                    if (!expanded.remove(text)) expanded.add(text)
+                    refresh()
+                }
+            })
+        } else {
+            meta.setPadding(0, px(3), 0, 0)
+        }
+        col.addView(meta)
+        row.addView(col, LayoutParams(0, WRAP, 1f))
+
+        if (selecting) {
+            val box = FrameLayout(context)
+            if (sel) {
+                box.addView(IconView(context, IconView.Type.CHECK, fg), FrameLayout.LayoutParams(px(32), px(32), Gravity.CENTER))
+            } else {
+                box.addView(View(context).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setStroke(px(1.5f).coerceAtLeast(1), sub)
+                    }
+                }, FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
+            }
+            row.addView(box, LayoutParams(px(40), px(40)))
+        } else {
+            row.addView(IconView(context, IconView.Type.PIN, if (isPinned) fg else sub, isPinned).apply {
+                contentDescription = if (isPinned) s.unpin else s.pin
+                setOnClickListener {
+                    com.yulemdokeyboard.Haptics.tick(context)
+                    if (isPinned) ClipStorage.unpin(context, text) else pinTexts(listOf(text), s)
+                    refresh()
+                }
+            }, LayoutParams(px(40), px(40)))
+            row.addView(IconView(context, IconView.Type.TRASH, sub).apply {
+                contentDescription = s.delete
+                setOnClickListener {
+                    com.yulemdokeyboard.Haptics.tick(context)
+                    removeTexts(listOf(text))
+                    refresh()
+                }
+            }, LayoutParams(px(40), px(40)))
+        }
+        return row
+    }
+
+    // ===== Amallar =====
+    private fun toggleSelect(text: String) {
+        if (!selected.remove(text)) selected.add(text)
+        if (selected.isEmpty()) selecting = false
         refresh()
     }
 
@@ -236,199 +538,9 @@ class ClipboardPanel(
         refresh()
     }
 
-    private fun stylePill(t: TextView): TextView = t.apply {
-        gravity = Gravity.CENTER
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(fg)
-        setPadding((12 * dp).toInt(), 0, (12 * dp).toInt(), 0)
-        background = pillBackground()
-    }
-
-    private fun pillBackground() = com.yulemdokeyboard.GlassDrawable(night, 15 * dp, dp)
-
-    private fun pill(label: String) = stylePill(TextView(context)).apply { text = label }
-
-    fun refresh() {
-        val s = clipStrings(lang)
-        val recent = ClipStorage.recent(context)
-        val pinned = ClipStorage.pinned(context)
-        // Yo'qolib ketgan matnlar belgilanganlar ichida qolib ketmasin
-        selected.retainAll((recent + pinned).toSet())
-        if (selecting && selected.isEmpty()) selecting = false
-
-        recentTitle.text = if (selecting) s.selectedFmt(selected.size)
-        else "${s.recent} (${recent.size}/${ClipStorage.MAX_RECENT})"
-        recentTitle.setTextColor(if (selecting) fg else sub)
-        pinnedTitle.text = "${s.pinned} (${pinned.size}/${ClipStorage.MAX_PINNED})"
-        toggleBtn.text = if (longMode) s.showLess else s.showFull
-        clearBtn.visibility = if (recent.isEmpty() || selecting) View.GONE else View.VISIBLE
-
-        recentHolder.removeAllViews()
-        if (recent.isEmpty()) {
-            recentHolder.addView(emptyText(s.empty), FrameLayout.LayoutParams(-1, -1))
-        } else if (longMode) {
-            val cols = ((resources.displayMetrics.widthPixels - 8 * dp) / (tile + 2 * gap)).toInt().coerceAtLeast(3)
-            val grid = GridLayout(context).apply { columnCount = cols }
-            recent.forEach { t ->
-                grid.addView(tileView(t, false, s), GridLayout.LayoutParams().apply {
-                    width = tile; height = tile
-                    setMargins(gap, gap, gap, gap)
-                })
-            }
-            val sv = ScrollView(context).apply {
-                isVerticalScrollBarEnabled = false
-                overScrollMode = OVER_SCROLL_NEVER
-                setPadding((4 * dp).toInt(), 0, (4 * dp).toInt(), 0)
-                addView(grid)
-            }
-            recentHolder.addView(sv, FrameLayout.LayoutParams(-1, -1))
-        } else {
-            recentHolder.addView(rowOf(recent, false, s), FrameLayout.LayoutParams(-1, -1))
-        }
-
-        pinnedHolder.removeAllViews()
-        if (pinned.isEmpty()) pinnedHolder.addView(emptyText(s.empty).apply {
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tile)
-        })
-        else pinnedHolder.addView(rowInner(pinned, true, s))
-    }
-
-    private fun emptyText(t: String) = TextView(context).apply {
-        text = t
-        setTextColor(sub)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        gravity = Gravity.CENTER
-    }
-
-    private fun rowOf(items: List<String>, isPinned: Boolean, s: ClipStrings): View =
-        HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = OVER_SCROLL_NEVER
-            addView(rowInner(items, isPinned, s))
-        }
-
-    private fun rowInner(items: List<String>, isPinned: Boolean, s: ClipStrings): LinearLayout =
-        LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(gap * 2, gap, gap * 2, gap)
-            items.forEach { addView(tileView(it, isPinned, s), LayoutParams(tile, tile).apply { setMargins(gap, 0, gap, 0) }) }
-        }
-
-    /**
-     * Kvadrat katakcha. Bosish: matnni yozadi (belgilash rejimida - belgilaydi/olib tashlaydi).
-     * Bosib turish: amallar menyusi (o'chirish / belgilash / pinlash).
-     */
-    private fun tileView(text: String, isPinned: Boolean, s: ClipStrings): View {
-        val sel = selecting && selected.contains(text)
-        val box = FrameLayout(context).apply {
-            background = com.yulemdokeyboard.GlassDrawable(night, 10 * dp, dp, accent = sel || isPinned)
-            isClickable = true
-            setOnClickListener { if (selecting) toggleSelect(text) else onPaste(text) }
-            setOnLongClickListener {
-                com.yulemdokeyboard.Haptics.tick(context, long = true)
-                showMenu(this, text, isPinned, s)
-                true
-            }
-        }
-        box.addView(TextView(context).apply {
-            this.text = text
-            setTextColor(fg)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-            maxLines = 4
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding((7 * dp).toInt(), (6 * dp).toInt(), (7 * dp).toInt(), (4 * dp).toInt())
-        }, FrameLayout.LayoutParams(-1, -1))
-        if (sel) {
-            val c = (18 * dp).toInt()
-            box.addView(IconView(context, IconView.Type.CHECK, fg), FrameLayout.LayoutParams(c, c, Gravity.TOP or Gravity.END).apply {
-                setMargins(0, (2 * dp).toInt(), (2 * dp).toInt(), 0)
-            })
-        }
-        return box
-    }
-
-    private fun toggleSelect(text: String) {
-        if (!selected.remove(text)) selected.add(text)
-        if (selected.isEmpty()) selecting = false
-        refresh()
-    }
-
-    // ===== Bosib turganda ochiladigan amallar menyusi =====
-    private fun dismissMenu() {
-        try { menu?.dismiss() } catch (e: Exception) { }
-        menu = null
-    }
-
-    private fun showMenu(anchor: View, text: String, isPinned: Boolean, s: ClipStrings) {
-        dismissMenu()
-        if (windowToken == null) return
-
-        val actions = ArrayList<Pair<String, () -> Unit>>()
-        if (!selecting) {
-            actions.add(s.delete to { removeTexts(listOf(text)); finishAction() })
-            actions.add(s.select to { selecting = true; selected.clear(); selected.add(text); refresh() })
-            if (isPinned) actions.add(s.unpin to { unpinTexts(listOf(text)); finishAction() })
-            else actions.add(s.pin to { pinTexts(listOf(text), s); finishAction() })
-        } else {
-            selected.add(text)   // bosib turilgan katakcha ham tanlovga qo'shiladi
-            refresh()
-            val pinnedNow = ClipStorage.pinned(context)
-            val targets = selected.toList()
-            val hasRecent = targets.any { !pinnedNow.contains(it) }
-            val hasPinned = targets.any { pinnedNow.contains(it) }
-            actions.add("${s.delete} (${targets.size})" to { removeTexts(targets); finishAction() })
-            if (hasRecent) actions.add(s.pin to { pinTexts(targets, s); finishAction() })
-            if (hasPinned) actions.add(s.unpin to { unpinTexts(targets); finishAction() })
-            actions.add(s.cancel to { exitSelection() })
-        }
-
-        val box = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            elevation = 8 * dp
-            setPadding((3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt())
-            background = com.yulemdokeyboard.WarmBg(night, 14 * dp, dp)
-        }
-        actions.forEachIndexed { i, (label, run) ->
-            if (i > 0) box.addView(View(context).apply { setBackgroundColor(tileBorder) },
-                LayoutParams((1 * dp).toInt().coerceAtLeast(1), (20 * dp).toInt()))
-            box.addView(TextView(context).apply {
-                this.text = label
-                setTextColor(fg)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                setPadding((13 * dp).toInt(), (10 * dp).toInt(), (13 * dp).toInt(), (10 * dp).toInt())
-                setOnClickListener { dismissMenu(); run() }
-            })
-        }
-        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        val w = box.measuredWidth
-        val h = box.measuredHeight
-        val loc = IntArray(2)
-        anchor.getLocationOnScreen(loc)
-        val screenW = resources.displayMetrics.widthPixels
-        val margin = (4 * dp).toInt()
-        val x = (loc[0] + anchor.width / 2 - w / 2).coerceIn(margin, (screenW - w - margin).coerceAtLeast(margin))
-        val y = (loc[1] - h - 6 * dp).toInt().coerceAtLeast(0)
-        try {
-            menu = PopupWindow(box, w, h, false).apply {
-                isOutsideTouchable = true
-                isTouchable = true
-                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
-                animationStyle = 0
-                showAtLocation(this@ClipboardPanel, Gravity.NO_GRAVITY, x, y)
-            }
-        } catch (e: Exception) { menu = null }
-    }
-
     private fun removeTexts(list: List<String>) {
-        val pinned = ClipStorage.pinned(context)
         list.forEach { t ->
-            if (pinned.contains(t)) ClipStorage.removePinned(context, t) else ClipStorage.removeRecent(context, t)
+            if (tab == TAB_PINNED) ClipStorage.removePinned(context, t) else ClipStorage.removeRecent(context, t)
         }
     }
 
