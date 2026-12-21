@@ -409,7 +409,7 @@ class YulemdoInputMethodService : InputMethodService() {
         val paint = android.graphics.Paint()
         val styles = FontStyles.forLang(lang).filter { st ->
             // Qurilma shu belgilarni chiza olmasa (kvadratcha chiqsa), ro'yxatdan chiqarib tashlaymiz
-            st.mark != null || android.os.Build.VERSION.SDK_INT < 23 || paint.hasGlyph(FontStyles.apply(st, "A"))
+            FontStyles.supported(st, paint)
         }
 
         val grid = GridLayout(this).apply { columnCount = 2 }
@@ -978,7 +978,7 @@ class YulemdoInputMethodService : InputMethodService() {
     }
 
     private fun isExtender(cp: Int): Boolean {
-        if (cp == 0x200D || cp == 0xFE0F || cp == 0xFE0E || cp == 0x20E3) return true
+        if (cp == 0x200D || cp == 0xFE0F || cp == 0xFE0E || cp == 0x20E3 || cp == 0x200A) return true
         if (cp in 0x1F3FB..0x1F3FF || cp in 0xE0020..0xE007F) return true
         val t = Character.getType(cp)
         return t == Character.NON_SPACING_MARK.toInt() || t == Character.COMBINING_SPACING_MARK.toInt() ||
