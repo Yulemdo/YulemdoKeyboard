@@ -47,6 +47,8 @@ class SuggestEngine(words: List<String>, private val suffixes: List<String> = UZ
             val max = when { key.length <= 3 -> 0.2f; key.length <= 5 -> 1.0f; else -> 1.6f }
             if (best.cost <= max) correction = byRank[best.index]
         }
+        // Butun so'z topilmasa: o'zakdagi xatoni to'g'rilab, qo'shimchani qaytaradi
+        if (!valid && correction == null) correction = stemCorrection(low)
         correction?.let { out.add(it) }
         // Lug'atdagi so'z ham belgili shaklga ega bo'lishi mumkin: ular birinchi ko'rsatiladi
         similar.filter { it.cost < 0.2f }.forEach { out.add(byRank[it.index]) }
@@ -54,6 +56,17 @@ class SuggestEngine(words: List<String>, private val suffixes: List<String> = UZ
         similar.forEach { out.add(byRank[it.index]) }
         out.removeAll { unify(it) == low }
         return Result(out.take(limit).map { matchCase(typed, it) }, correction?.let { matchCase(typed, it) })
+    }
+
+    private fun stemCorrection(low: String): String? {
+        for (s in suffixes.sortedByDescending { it.length }) {
+            if (s.length < 2 || low.length - s.length < 4 || !low.endsWith(s)) continue
+            val stem = low.dropLast(s.length)
+            if (isKnown(stem)) continue
+            val best = similar(stem, fold(stem)).firstOrNull() ?: continue
+            if (best.cost <= 0.9f) return byRank[best.index] + s
+        }
+        return null
     }
 
     /** Shu harflar bilan boshlanadigan eng ko'p ishlatiladigan so'zlar. */
@@ -101,8 +114,8 @@ class SuggestEngine(words: List<String>, private val suffixes: List<String> = UZ
                     val d = w[b - 1]
                     var v = prev[b - 1] + substitution(c, d)
                     // ortiqcha yoki tushib qolgan harf; qo'sh harfdagi xato arzonroq
-                    val extra = if (a > 1 && key[a - 2] == c) 0.6f else 1f
-                    val missing = if (b > 1 && w[b - 2] == d) 0.6f else 1f
+                    val extra = if (a > 1 && isDigraphH(key[a - 2], c)) 0.3f else if (a > 1 && key[a - 2] == c) 0.6f else 1f
+                    val missing = if (b > 1 && isDigraphH(w[b - 2], d)) 0.3f else if (b > 1 && w[b - 2] == d) 0.6f else 1f
                     v = minOf(v, prev[b] + extra, cur[b - 1] + missing)
                     // yonma-yon harflar o'rni almashgan
                     if (a > 1 && b > 1 && c == w[b - 2] && key[a - 2] == d) v = minOf(v, prev2[b - 2] + 0.7f)
@@ -126,9 +139,13 @@ class SuggestEngine(words: List<String>, private val suffixes: List<String> = UZ
         return found.take(6)
     }
 
+    /** "sh"/"ch" o'rniga "s"/"c" (ş, ç) yozish yoki aksincha - arzon xato. */
+    private fun isDigraphH(before: Char, c: Char) = c == 'h' && (before == 's' || before == 'c')
+
     private fun substitution(a: Char, b: Char): Float = when {
         a == b -> 0f
         (a == 'x' && b == 'h') || (a == 'h' && b == 'x') -> 0.5f   // o'zbek tilida eng ko'p adashtiriladi
+        SOUND.any { a != b && a in it && b in it } -> 0.65f      // talaffuzi o'xshash harflar
         NEAR[a]?.contains(b) == true -> 0.8f                        // klaviaturada yonma-yon
         else -> 1.2f
     }
@@ -181,12 +198,30 @@ class SuggestEngine(words: List<String>, private val suffixes: List<String> = UZ
             return m.mapValues { it.value.toString() }
         }
 
-        private val NEAR: Map<Char, String> = mapOf(
-            'q' to "wea", 'w' to "qes", 'e' to "wrsd", 'r' to "etdf", 't' to "ryfg", 'y' to "tugh", 'u' to "yihj",
-            'i' to "uojk", 'o' to "ipkl", 'p' to "ol", 'a' to "qsz", 's' to "adwz", 'd' to "sfex", 'f' to "dgrc",
-            'g' to "fhtv", 'h' to "gjyb", 'j' to "hkun", 'k' to "jlim", 'l' to "kop", 'z' to "asx", 'x' to "zcd",
-            'c' to "xvf", 'v' to "cbg", 'b' to "vnh", 'n' to "bmj", 'm' to "nk"
-        ) + cyrillicNear()
+        /** Lotin klaviaturasida yonma-yon va diagonal harflar (QWERTY va o'zbek joylashuvi, fold() dan keyin). */
+        private fun latinNear(): Map<Char, String> {
+            val m = HashMap<Char, HashSet<Char>>()
+            fun link(a: Char, b: Char) {
+                if (a == b) return
+                m.getOrPut(a) { HashSet() }.add(b)
+                m.getOrPut(b) { HashSet() }.add(a)
+            }
+            for (rows in listOf(
+                listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"),
+                listOf("qertyuiopog", "asdfghjkl", "zxcvbnmcs")
+            )) rows.forEachIndexed { r, row ->
+                row.forEachIndexed { i, c ->
+                    if (i + 1 < row.length) link(c, row[i + 1])
+                    if (r + 1 < rows.size) for (k in intArrayOf(i - 1, i)) rows[r + 1].getOrNull(k)?.let { link(c, it) }
+                }
+            }
+            return m.mapValues { it.value.joinToString("") }
+        }
+
+        /** Ko'p adashtiriladigan jarangli/jarangsiz va unli juftliklar. */
+        private val SOUND = listOf("oa", "ou", "ei", "qk", "dt", "bp", "ао", "еи", "дт", "бп")
+
+        private val NEAR: Map<Char, String> = latinNear() + cyrillicNear()
 
         /** O'zbek (lotin va kirill) qo'shimchalari. */
         val UZ_SUFFIXES = listOf(
