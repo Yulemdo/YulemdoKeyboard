@@ -126,6 +126,7 @@ class SuggestEngine(words: List<String>) {
         fun fold(s: String): String {
             val sb = StringBuilder(s.length)
             for (c in s.lowercase()) when (c) {
+                'ў' -> sb.append('у'); 'қ' -> sb.append('к'); 'ғ' -> sb.append('г'); 'ҳ' -> sb.append('х'); 'ё' -> sb.append('е')
                 'ö' -> sb.append('o'); 'ğ' -> sb.append('g'); 'ş' -> sb.append('s'); 'ç' -> sb.append('c')
                 '\'', '\u02BC', '\u02BB', '\u2019', '\u2018', '`' -> {}
                 else -> sb.append(c)
@@ -149,7 +150,10 @@ class SuggestEngine(words: List<String>) {
         private val SUFFIXES = listOf(
             "lar", "ning", "ni", "ga", "ka", "qa", "da", "dan", "im", "ing", "i", "si", "imiz", "ingiz", "miz", "ngiz",
             "m", "ng", "dek", "day", "gi", "mi", "çi", "ku", "yu", "dir", "lik", "li", "siz", "man", "san", "di",
-            "gan", "yapti", "yapman", "moqda", "sa", "sak", "ydi", "adi", "ib", "gina", "cha", "ça"
+            "gan", "yapti", "yapman", "moqda", "sa", "sak", "ydi", "adi", "ib", "gina", "cha", "ça",
+            "лар", "нинг", "ни", "га", "ка", "қа", "да", "дан", "им", "инг", "и", "си", "имиз", "ингиз", "миз", "нгиз",
+            "м", "нг", "дек", "дай", "ги", "ми", "чи", "ку", "ю", "дир", "лик", "ли", "сиз", "ман", "сан", "ди",
+            "ган", "япти", "япман", "моқда", "са", "сак", "йди", "ади", "иб", "гина", "ча"
         )
     }
 }

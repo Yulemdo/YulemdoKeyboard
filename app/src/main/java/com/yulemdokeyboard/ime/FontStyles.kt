@@ -84,7 +84,7 @@ object FontStyles {
 
     /** Joriy klaviatura alifbosiga mos shriftlar: lotin - hammasi, kirill - faqat belgi qo'shuvchilar. */
     fun forLang(lang: String): List<Style> =
-        if (lang == Languages.RU) all.filter { it.mark != null } else all
+        if (lang == Languages.RU || lang == Languages.UZC) all.filter { it.mark != null } else all
 
     fun byId(id: String?, lang: String): Style? = forLang(lang).firstOrNull { it.id == id }
 

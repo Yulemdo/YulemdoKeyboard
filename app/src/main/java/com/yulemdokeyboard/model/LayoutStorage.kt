@@ -21,6 +21,7 @@ object LayoutStorage {
         Languages.RU -> russianLayout()
         Languages.UZ -> defaultUzbekLayout()
         Languages.UZ2 -> uzbekV2Layout()
+        Languages.UZC -> uzbekCyrillicLayout()
         else -> blankLayout(Languages.nativeName(lang))   // o'z til: standart = bo'sh
     }
 

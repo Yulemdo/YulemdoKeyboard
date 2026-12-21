@@ -290,6 +290,7 @@ class MainActivity : AppCompatActivity() {
         val items = listOf(
             Triple(AppStrings.UZ, "Özbekça", "V3"),
             Triple(AppStrings.UZ2, "O\u02BBzbekcha", "V2"),
+            Triple(AppStrings.UZC, "Ўзбекча", "V1"),
             Triple(AppStrings.RU, "Русский", ""),
             Triple(AppStrings.EN, "English", ""),
             Triple(AppStrings.KAA, "Qaraqalpaqsha", "")

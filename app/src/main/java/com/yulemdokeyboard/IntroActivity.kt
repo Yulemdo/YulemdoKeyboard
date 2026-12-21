@@ -177,6 +177,7 @@ class IntroActivity : AppCompatActivity() {
 
         content.addView(languageButton("Özbekça", "V3", "Tilingizni tanlang", AppStrings.UZ, "uz"))
         content.addView(languageButton("O\u02BBzbekcha", "V2", "Tilingizni tanlang", AppStrings.UZ2, "uz2"))
+        content.addView(languageButton("Ўзбекча", "V1", "Тилингизни танланг", AppStrings.UZC, "uzc"))
         content.addView(languageButton("Русский", "", "Выберите свой язык", AppStrings.RU, "ru"))
         content.addView(languageButton("English", "", "Choose your language", AppStrings.EN, "en"))
         content.addView(languageButton("Qaraqalpaqsha", "", "Tilińizdi saylań", AppStrings.KAA, "kaa"))

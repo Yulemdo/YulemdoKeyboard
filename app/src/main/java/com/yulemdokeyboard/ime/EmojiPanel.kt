@@ -140,6 +140,7 @@ class EmojiPanel(
         "en" -> "Search emoji"
         "kaa" -> "Emoji izlew"
         "uz2" -> "Emoji qidirish"
+        "uzc" -> "Эможи қидириш"
         else -> "Emoji qidiriş"
     }
 
@@ -148,6 +149,7 @@ class EmojiPanel(
         "en" -> "Nothing found"
         "kaa" -> "Eshteńe tabılmadı"
         "uz2" -> "Hech narsa topilmadi"
+        "uzc" -> "Ҳеч нарса топилмади"
         else -> "Heç narsa topilmadi"
     }
 
@@ -319,7 +321,7 @@ class EmojiPanel(
             "en" -> listOf("Smileys & emotion", "People", "Animals & nature", "Food & drink", "Activities", "Travel & places", "Objects", "Symbols", "Flags")
             "kaa" -> listOf("Júz sezimleri", "Adamlar", "Haywanlar hám tábiyat", "Awqat hám ishimlikler", "Sport hám oyınlar", "Sayaxat hám orınlar", "Zatlar", "Belgiler", "Bayraqlar")
             else -> listOf("Yuzlar va hissiyotlar", "Odamlar", "Hayvonlar va tabiat", "Ovqat va içimliklar", "Faoliyat va öyinlar", "Sayohat va joylar", "Buyumlar", "Belgilar", "Bayroqlar")
-                .map { if (lang == "uz2") com.yulemdokeyboard.AppStrings.toV2(it) else it }
+                .map { com.yulemdokeyboard.AppStrings.uzFor(lang, it) }
         }
         return names[i]
     }

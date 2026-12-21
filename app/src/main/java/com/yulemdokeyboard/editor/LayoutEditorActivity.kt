@@ -94,6 +94,10 @@ class LayoutEditorActivity : AppCompatActivity() {
         val out = mutableListOf<Pair<String, List<String>>>()
         when (lang) {
             Languages.RU -> out.add(tr("Harflar", "Буквы", "Letters", "Háripler") to cyrillic)
+            Languages.UZC -> {
+                out.add(tr("Harflar", "Буквы", "Letters", "Háripler") to cyrillic)
+                out.add(tr("Özbekka xos", "Узбекские", "Uzbek letters", "Ózbekshe") to listOf("ў", "қ", "ғ", "ҳ"))
+            }
             Languages.UZ -> {
                 out.add(tr("Harflar", "Буквы", "Letters", "Háripler") to latin)
                 out.add(tr("Özbekka xos", "Узбекские", "Uzbek letters", "Ózbekshe") to uzExtra)

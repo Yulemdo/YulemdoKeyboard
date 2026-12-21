@@ -9,7 +9,7 @@ object Dictionary {
     private val engines = HashMap<String, SuggestEngine>()
     private val loading = HashSet<String>()
 
-    fun supports(lang: String) = lang == Languages.UZ || lang == Languages.UZ2
+    fun supports(lang: String) = lang == Languages.UZ || lang == Languages.UZ2 || lang == Languages.UZC
 
     /** Tayyor bo'lsa mexanizmni qaytaradi, aks holda yuklashni boshlab null qaytaradi. */
     @Synchronized
@@ -19,7 +19,7 @@ object Dictionary {
         val app = ctx.applicationContext
         Thread {
             try {
-                var words = app.assets.open("dict/uz.txt").bufferedReader().useLines { l -> l.filter { it.isNotBlank() }.toList() }
+                var words = app.assets.open(if (lang == Languages.UZC) "dict/uzc.txt" else "dict/uz.txt").bufferedReader().useLines { l -> l.filter { it.isNotBlank() }.toList() }
                 if (lang == Languages.UZ2) words = words.map { AppStrings.toV2(it) }
                 val engine = SuggestEngine(words)
                 synchronized(this) {

@@ -30,6 +30,7 @@ object AppStrings {
 
     const val UZ = "uz"
     const val UZ2 = "uz2"
+    const val UZC = "uzc"   // V1: kirill
     const val RU = "ru"
     const val EN = "en"
     const val KAA = "kaa"
@@ -65,11 +66,53 @@ object AppStrings {
         .replace("Ş", "Sh").replace("ş", "sh")
         .replace("Ç", "Ch").replace("ç", "ch")
 
+    private val keep = Regex("Yulemdo|CAPS LOCK|Shift")
+
+    /** V3 matnini V1 (kirill) ga o'giradi; brend va tugma nomlari o'zgarmaydi. */
+    fun toCyr(s: String): String {
+        val out = StringBuilder()
+        var from = 0
+        keep.findAll(s).forEach { m ->
+            out.append(cyr(s.substring(from, m.range.first))).append(m.value)
+            from = m.range.last + 1
+        }
+        return out.append(cyr(s.substring(from))).toString()
+    }
+
+    private val pairs = mapOf("yo" to "ё", "yu" to "ю", "ya" to "я", "ye" to "е")
+    private const val LAT = "abdefghijklmnopqrstuvxyzöğşç\u02BC"
+    private const val CYR = "абдефгҳижклмнопқрстувхйзўғшчъ"
+
+    private fun cyr(s: String): String {
+        val out = StringBuilder()
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            val low = c.lowercaseChar()
+            val two = if (i + 1 < s.length) "$low${s[i + 1].lowercaseChar()}" else ""
+            val start = i == 0 || !s[i - 1].isLetter() || s[i - 1].lowercaseChar() in "aeiouöаеиоуўэ"
+            var r: String? = pairs[two]
+            var step = 2
+            if (r == null) {
+                step = 1
+                r = if (low == 'e' && start) "э" else LAT.indexOf(low).let { if (it >= 0) CYR[it].toString() else null }
+            }
+            if (r == null) out.append(c) else out.append(if (c.isUpperCase()) r.uppercase() else r)
+            i += step
+        }
+        return out.toString()
+    }
+
     /** Til V2 bo'lsa matnni eski lotinga o'giradi, aks holda o'zgarishsiz qoldiradi. */
-    fun uzFor(lang: String?, v3: String): String = if (lang == UZ2) toV2(v3) else v3
+    fun uzFor(lang: String?, v3: String): String = when (lang) {
+        UZ2 -> toV2(v3)
+        UZC -> toCyr(v3)
+        else -> v3
+    }
 
     fun otherKeyboard(lang: String?): String = when (lang) {
         UZ2 -> "Boshqa klaviatura"
+        UZC -> "Бошқа клавиатура"
         RU -> "Другая клавиатура"
         EN -> "Other keyboard"
         KAA -> "Basqa klaviatura"
@@ -81,6 +124,7 @@ object AppStrings {
         EN -> en
         KAA -> kaa
         UZ2 -> uz2
+        UZC -> uzc
         else -> uz
     }
 
@@ -202,6 +246,26 @@ object AppStrings {
                 "\u2022 \u00ABKlaviatura muharriri\u00BBda tugmalarni o\u02BBzingizga qulay joylashtirasiz.",
             next = toV2(p.next), back = toV2(p.back), start = toV2(p.start),
             enableBtn = toV2(p.enableBtn), switchBtn = toV2(p.switchBtn), editorBtn = toV2(p.editorBtn)
+        )
+    }
+
+    // ===== Ўзбекча (кирилл, V1) =====
+    private val uzc: Pack by lazy {
+        val p = uz
+        Pack(
+            welcomeTitle = toCyr(p.welcomeTitle),
+            welcomeBody = "Yulemdo Клавиатура — ўзбек тили учун яратилган қулай ва чиройли клавиатура.\n\n" +
+                "Ў, қ, ғ, ҳ ҳарфлари бир босишда тайёр.",
+            step1Title = toCyr(p.step1Title), step1Body = toCyr(p.step1Body),
+            step2Title = toCyr(p.step2Title), step2Body = toCyr(p.step2Body),
+            tipsTitle = toCyr(p.tipsTitle),
+            tipsBody = "• «е» ни босиб турсангиз «ё», «х» — «ъ», «т» — «ь», «ш» — «щ», «и» — «ы» ёзилади.\n" +
+                "• Глобус тугмасини босиб турсангиз, тиллар менюси очилади.\n" +
+                "• Shift ни тез икки марта боссангиз, CAPS LOCK ёқилади.\n" +
+                "• Юқоридаги панелда: эможи, шрифт, нусхаланганлар ва созламалар бор.\n" +
+                "• «Клавиатура муҳаррири»да тугмаларни ўзингизга қулай жойлаштирасиз.",
+            next = toCyr(p.next), back = toCyr(p.back), start = toCyr(p.start),
+            enableBtn = toCyr(p.enableBtn), switchBtn = toCyr(p.switchBtn), editorBtn = toCyr(p.editorBtn)
         )
     }
 }

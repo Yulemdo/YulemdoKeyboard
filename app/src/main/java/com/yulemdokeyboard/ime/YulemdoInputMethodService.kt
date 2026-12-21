@@ -404,7 +404,7 @@ class YulemdoInputMethodService : InputMethodService() {
         val cellMargin = (3 * d).toInt()
         val cellW = (menuW - pad * 2) / 2 - cellMargin * 2
 
-        val sample = if (lang == Languages.RU) "Клавиатура" else "Yulemdo"
+        val sample = if (lang == Languages.RU || lang == Languages.UZC) "Клавиатура" else "Yulemdo"
         val paint = android.graphics.Paint()
         val styles = FontStyles.forLang(lang).filter { st ->
             // Qurilma shu belgilarni chiza olmasa (kvadratcha chiqsa), ro'yxatdan chiqarib tashlaymiz
@@ -627,6 +627,7 @@ class YulemdoInputMethodService : InputMethodService() {
             else when (lang) {
                 Languages.RU -> mapOf("е" to "ё", "ь" to "ъ")
                 Languages.UZ2 -> mapOf("ʻ" to "ʼ")
+                Languages.UZC -> mapOf("е" to "ё", "х" to "ъ", "т" to "ь", "ш" to "щ", "и" to "ы")
                 else -> emptyMap()
             }
         keyboardView.layoutModel = when (p) {

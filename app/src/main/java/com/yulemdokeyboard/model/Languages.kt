@@ -5,12 +5,13 @@ package com.yulemdokeyboard.model
 object Languages {
     const val UZ = "uz"      // Oʻzbekcha V3 (yangi alifbo: ö ğ ş ç)
     const val UZ2 = "uz2"    // Oʻzbekcha V2 (eski lotin: oʻ gʻ sh ch)
+    const val UZC = "uzc"    // Ўзбекча V1 (кирилл)
     const val KAA = "kaa"
     const val EN = "en"
     const val RU = "ru"
 
     /** O'rnatilgan tillar. */
-    val builtin = listOf(UZ, UZ2, KAA, EN, RU)
+    val builtin = listOf(UZ, UZ2, UZC, KAA, EN, RU)
 
     /** Foydalanuvchi o'zi yaratgan tillar (id, nom). LayoutStorage.getCustomLanguages() to'ldiradi. */
     @Volatile
@@ -36,6 +37,7 @@ object Languages {
         UZ -> "Özbekça"
         UZ2 -> "O\u02BBzbekcha"
         KAA -> "Qaraqalpaqsha"
+        UZC -> "Ўзбекча"
         EN -> "English"
         RU -> "Русский"
         else -> custom.firstOrNull { it.first == lang }?.second ?: lang
@@ -46,12 +48,13 @@ object Languages {
         UZ -> "ÖZBEKÇA"
         UZ2 -> "O\u02BBZBEKCHA"
         KAA -> "QARAQALPAQSHA"
+        UZC -> "ЎЗБЕКЧА"
         EN -> "ENGLISH"
         RU -> "РУССКИЙ"
         else -> custom.firstOrNull { it.first == lang }?.second?.uppercase() ?: ""
     }
 
-    fun badge(lang: String): String = when (lang) { UZ -> "V3"; UZ2 -> "V2"; else -> "" }
+    fun badge(lang: String): String = when (lang) { UZ -> "V3"; UZ2 -> "V2"; UZC -> "V1"; else -> "" }
 }
 
 private fun letterLayout(
@@ -97,6 +100,14 @@ fun karakalpakLayout(): KeyboardLayout = letterLayout(
     listOf("q", "w", "e", "r", "t", "y", "u", "\u00ED", "i", "o", "p"),
     listOf("a", "\u00E1", "s", "d", "f", "g", "\u01F5", "h", "j", "k", "l"),
     listOf("z", "x", "c", "v", "b", "n", "\u0144", "m", "\u00F3", "\u00FA")
+)
+
+/** O'zbek kirill (V1). ё, ъ, ь, щ, ы - mos harfni bosib turganda. */
+fun uzbekCyrillicLayout(): KeyboardLayout = letterLayout(
+    "Ўзбекча (V1)",
+    listOf("й", "ц", "у", "к", "е", "н", "г", "ш", "ў", "з", "х"),
+    listOf("ф", "қ", "в", "а", "п", "р", "о", "л", "д", "ж", "э"),
+    listOf("я", "ч", "с", "м", "и", "т", "б", "ю", "ғ", "ҳ")
 )
 
 fun englishLayout(): KeyboardLayout = letterLayout(
