@@ -29,7 +29,7 @@ import com.yulemdokeyboard.model.SpecialCodes
 
 class YulemdoInputMethodService : InputMethodService() {
 
-    private enum class Page { LETTERS, SYM1, SYM2 }
+    private enum class Page { LETTERS, SYM1, SYM2, SYM3 }
 
     private lateinit var root: LinearLayout
     private lateinit var frame: FrameLayout   // root + til oynasi (overlay) shu yerda
@@ -505,36 +505,56 @@ class YulemdoInputMethodService : InputMethodService() {
         return KeyboardLayout(l.name, l.rows + 1, l.cols, keys)
     }
 
-    // Belgilar sahifasi uchun qatorlar (0 = raqamlar qatori o'rnida, 1..3 = harf qatorlari o'rnida)
+    // Belgilar sahifalari uchun qatorlar (0 = raqamlar qatori o'rnida, 1..3 = harf qatorlari o'rnida).
+    // 1-sahifa: raqamlar + keng tarqalgan belgilar; 2-sahifa: matematika, valyuta; 3-sahifa: strelka, shakllar.
     private val symPools: Map<Int, List<List<String>>> = mapOf(
         1 to listOf(
             "1234567890".map { it.toString() },
             listOf("-", "+", "@", "#", "$", "€", "£", "&", "_", "(", ")"),
-            listOf("[", "]", "/", "*", "\"", "'", ":", ";", "!", "?", "~"),
-            listOf("^", "=", "%", "<", ">", "{", "}", "\\", "|", "`")
+            listOf("[", "]", "/", "*", "\"", "'", ":", ";", "!", "~", "="),
+            listOf("^", "%", "<", ">", "{", "}", "\\", "|", "`", "•")
         ),
         2 to listOf(
-            listOf("`", "|", "•", "√", "π", "÷", "×", "§", "∆", "°"),
-            listOf("±", "∞", "¢", "¥", "₽", "₴", "™", "©", "®", "✓", "‰"),
-            listOf("{", "}", "<", ">", "%", "¶", "†", "‡", "…", "≈", "≠"),
-            listOf("≤", "≥", "¿", "¡", "«", "»", "‹", "›", "“", "”")
+            listOf("¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹", "⁰"),
+            listOf("±", "×", "÷", "√", "π", "∞", "≈", "≠", "≤", "≥", "∆"),
+            listOf("¢", "¥", "₽", "₴", "₺", "₹", "₩", "¤", "฿", "₦", "‰"),
+            listOf("™", "©", "®", "§", "¶", "†", "‡", "…", "«", "»")
+        ),
+        3 to listOf(
+            listOf("←", "↑", "→", "↓", "↔", "↕", "↖", "↗", "↘", "↙"),
+            listOf("★", "☆", "♥", "♡", "♦", "♣", "♠", "✓", "✗", "✔", "✘"),
+            listOf("■", "□", "▲", "△", "▼", "▽", "●", "○", "◆", "◇", "◎"),
+            listOf("♪", "♫", "☀", "☁", "☂", "☎", "✉", "✂", "✈", "☺")
         )
     )
 
+    // Pastki qatordagi "?" tugmasi: faqat 1-sahifada "?", qolgan sahifalarda shu joyda boshqa belgi
+    private val symQuestion = mapOf(1 to "?", 2 to "\u00BF", 3 to "\u00A1")
+
+    // O'tish tugmasi (shift o'rnida): 1 -> 2 -> 3 -> 1
+    private val symToggles = mapOf(
+        1 to ("=\\<" to SpecialCodes.SYMBOLS2),
+        2 to ("\u2605\u2192" to SpecialCodes.SYMBOLS3),
+        3 to ("123" to SpecialCodes.SYMBOLS1)
+    )
+
     /**
-     * Belgilar sahifasi harf sahifasining AYNAN o'zidek joylashadi: shift o'rnida "=\\<" / "123",
+     * Belgilar sahifasi harf sahifasining AYNAN o'zidek joylashadi: shift o'rnida o'tish tugmasi,
      * pastki qatorda "123" o'rnida "ABC"; globus, vergul, space, nuqta, enter, backspace - o'sha joyda, o'sha kenglikda.
-     * Faqat harf va raqam tugmalari o'rnida belgilar chiqadi. (Foydalanuvchi muharrirda o'z belgilar sahifasini
-     * saqlagan bo'lsa - o'sha ishlatiladi.)
+     * Faqat harf va raqam tugmalari o'rnida belgilar chiqadi. "?" faqat 1-sahifada turadi (pastki qatordagi o'z joyida).
+     * (Foydalanuvchi muharrirda o'z belgilar sahifasini saqlagan bo'lsa - o'sha ishlatiladi.)
      */
     private fun alignedSymbols(pageNo: Int): KeyboardLayout {
         if (LayoutStorage.hasCustomSymbols(this, pageNo)) return LayoutStorage.getSymbolsLayout(this, pageNo)
         val base = withNumberRow(letterLayout())
-        val pools = symPools.getValue(pageNo)
-        val used = IntArray(pools.size)
-        val toggleLabel = if (pageNo == 1) "=\\<" else "123"
-        val toggleCode = if (pageNo == 1) SpecialCodes.SYMBOLS2 else SpecialCodes.SYMBOLS1
         val spaceRow = base.keys.firstOrNull { it.code == SpecialCodes.SPACE }?.row ?: Int.MAX_VALUE
+        val hasQ = base.keys.any { it.row == spaceRow && !it.isSpecial && it.code == "?" }
+        val pools = symPools.getValue(pageNo).toMutableList()
+        // Pastki qatorda "?" bo'lmagan (o'z) joylashuvda "?" 1-sahifadan yo'qolmasin
+        if (pageNo == 1 && !hasQ) pools[3] = listOf("?") + pools[3]
+        val used = IntArray(pools.size)
+        val (toggleLabel, toggleCode) = symToggles.getValue(pageNo)
+        val q = symQuestion.getValue(pageNo)
         val keys = mutableListOf<KeyData>()
         base.keys.sortedWith(compareBy<KeyData>({ it.row }, { it.col })).forEach { k ->
             when {
@@ -542,7 +562,9 @@ class YulemdoInputMethodService : InputMethodService() {
                     keys.add(k.copy(label = toggleLabel, code = toggleCode))
                 k.isSpecial && k.code == SpecialCodes.SYMBOLS ->
                     keys.add(k.copy(label = "ABC", code = SpecialCodes.LETTERS))
-                k.isSpecial || k.row == spaceRow || k.row >= pools.size -> keys.add(k.copy())
+                !k.isSpecial && k.row == spaceRow ->
+                    keys.add(if (k.code == "?") k.copy(label = q, code = q) else k.copy())
+                k.isSpecial || k.row >= pools.size -> keys.add(k.copy())
                 else -> {
                     val pool = pools[k.row]
                     val i = used[k.row]++
@@ -569,6 +591,7 @@ class YulemdoInputMethodService : InputMethodService() {
             Page.LETTERS -> withNumberRow(letterLayout())
             Page.SYM1 -> alignedSymbols(1)
             Page.SYM2 -> alignedSymbols(2)
+            Page.SYM3 -> alignedSymbols(3)
         }
     }
 
@@ -687,7 +710,7 @@ class YulemdoInputMethodService : InputMethodService() {
                 return true
             }
             SpecialCodes.ENTER, SpecialCodes.EMOJI, "\uD83D\uDE42", SpecialCodes.LANG_PICKER -> return true
-            SpecialCodes.SHIFT, SpecialCodes.SYMBOLS, SpecialCodes.SYMBOLS1, SpecialCodes.SYMBOLS2,
+            SpecialCodes.SHIFT, SpecialCodes.SYMBOLS, SpecialCodes.SYMBOLS1, SpecialCodes.SYMBOLS2, SpecialCodes.SYMBOLS3,
             SpecialCodes.LETTERS -> return false
             SpecialCodes.LANG_SWITCH -> {
                 cycleLanguage()
@@ -824,6 +847,7 @@ class YulemdoInputMethodService : InputMethodService() {
             }
             SpecialCodes.SYMBOLS, SpecialCodes.SYMBOLS1 -> showPage(Page.SYM1)
             SpecialCodes.SYMBOLS2 -> showPage(Page.SYM2)
+            SpecialCodes.SYMBOLS3 -> showPage(Page.SYM3)
             SpecialCodes.LETTERS -> showPage(Page.LETTERS)
             SpecialCodes.LANG_SWITCH -> cycleLanguage()
             SpecialCodes.LANG_PICKER -> showLangMenu()

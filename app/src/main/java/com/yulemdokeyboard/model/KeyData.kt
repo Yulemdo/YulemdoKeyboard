@@ -33,6 +33,7 @@ object SpecialCodes {
     const val EMOJI = "\u0001EMOJI"
     const val SYMBOLS1 = "\u0001SYM1"   // belgilar 1-sahifa (raqamlar)
     const val SYMBOLS2 = "\u0001SYM2"   // belgilar 2-sahifa (=\<)
+    const val SYMBOLS3 = "\u0001SYM3"   // belgilar 3-sahifa (strelkalar, shakllar)
 }
 
 /** Rasmiy o'zbek tutuq belgisi (U+02BC). */
@@ -112,5 +113,14 @@ fun symbolsLayout2(): KeyboardLayout = symbolsPage(
     listOf("`", "|", "•", "√", "π", "÷", "×", "§", "∆", "°", "±", "∞"),
     listOf("¢", "¥", "₽", "₴", "™", "©", "®", "✓", "{", "}", "<", ">"),
     listOf("%", "‰", "¶", "†", "‡", "…", "≈", "≠", "≤", "\\"),
+    "★→", SpecialCodes.SYMBOLS3
+)
+
+/** 3-sahifa: strelkalar, shakllar va yana turli belgilar. */
+fun symbolsLayout3(): KeyboardLayout = symbolsPage(
+    "Belgilar 3",
+    listOf("←", "↑", "→", "↓", "↔", "↕", "↖", "↗", "↘", "↙", "★", "☆"),
+    listOf("♥", "♡", "♦", "♣", "♠", "✓", "✗", "■", "□", "▲", "△", "●"),
+    listOf("○", "◆", "◇", "♪", "♫", "☀", "☁", "☂", "☎", "✂"),
     "123", SpecialCodes.SYMBOLS1
 )

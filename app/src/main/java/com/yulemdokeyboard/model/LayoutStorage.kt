@@ -25,7 +25,7 @@ object LayoutStorage {
     }
 
     // ===== Belgilar sahifalari (?123 -> 1-sahifa, =\\< -> 2-sahifa); barcha tillar uchun umumiy =====
-    fun defaultSymbolsLayout(page: Int): KeyboardLayout = if (page == 2) symbolsLayout2() else symbolsLayout()
+    fun defaultSymbolsLayout(page: Int): KeyboardLayout = when (page) { 2 -> symbolsLayout2(); 3 -> symbolsLayout3(); else -> symbolsLayout() }
 
     private fun symKey(page: Int) = "custom_symbols_$page"
 

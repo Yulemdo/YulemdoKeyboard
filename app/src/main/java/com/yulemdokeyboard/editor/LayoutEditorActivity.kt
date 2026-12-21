@@ -491,6 +491,7 @@ class LayoutEditorActivity : AppCompatActivity() {
     private fun pageName(p: Int) = when (p) {
         1 -> tr("Belgilar 1", "Символы 1", "Symbols 1", "Belgiler 1")
         2 -> tr("Belgilar 2", "Символы 2", "Symbols 2", "Belgiler 2")
+        3 -> tr("Belgilar 3", "Символы 3", "Symbols 3", "Belgiler 3")
         else -> tr("Harflar", "Буквы", "Letters", "Háripler")
     }
 
@@ -499,12 +500,12 @@ class LayoutEditorActivity : AppCompatActivity() {
 
     private fun renderPageBar() {
         pageBar.removeAllViews()
-        for (p in 0..2) {
+        for (p in 0..3) {
             val sel = p == curPage
             pageBar.addView(TextView(this).apply {
                 val custom = p != 0 && LayoutStorage.hasCustomSymbols(this@LayoutEditorActivity, p)
                 text = pageName(p) + if (custom) " •" else ""
-                textSize = 13f
+                textSize = 12f
                 gravity = Gravity.CENTER
                 maxLines = 1
                 setTextColor(if (sel) Ui.BG else Ui.TEXT_PRIMARY)
@@ -706,7 +707,7 @@ class LayoutEditorActivity : AppCompatActivity() {
     private fun sectionsForSymbols(): List<Pair<String, List<String>>> = listOf(
         tr("Tugmalar", "Клавиши", "Keys", "Túymeler") to listOf(
             SpecialCodes.BACKSPACE, SpecialCodes.ENTER, SpecialCodes.SPACE,
-            SpecialCodes.LETTERS, SpecialCodes.SYMBOLS1, SpecialCodes.SYMBOLS2, SpecialCodes.LANG_SWITCH
+            SpecialCodes.LETTERS, SpecialCodes.SYMBOLS1, SpecialCodes.SYMBOLS2, SpecialCodes.SYMBOLS3, SpecialCodes.LANG_SWITCH
         ),
         tr("Raqamlar", "Цифры", "Digits", "Sanlar") to digits,
         tr("Belgilar", "Знаки", "Symbols", "Belgiler") to symbolChars
