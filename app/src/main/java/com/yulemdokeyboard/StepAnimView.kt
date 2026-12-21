@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.RectF
+import android.util.TypedValue
 import android.view.View
 import android.view.animation.LinearInterpolator
 import kotlin.math.abs
@@ -33,7 +34,7 @@ class StepAnimView @JvmOverloads constructor(
     enum class Mode { ENABLE, SWITCH, TUTUQ, CAPS, GLOBE, TIPS }
 
     private val dp = resources.displayMetrics.density
-    private val sp = resources.displayMetrics.scaledDensity
+    private val sp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 1f, resources.displayMetrics)
     private var t = 0f // 0..1, davriy
 
     private val glassOff get() = if (Ui.night) Color.parseColor("#1FFFFFFF") else Color.parseColor("#14000000")

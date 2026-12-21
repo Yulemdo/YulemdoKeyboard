@@ -88,7 +88,7 @@ class KeyboardView @JvmOverloads constructor(
         set(value) { field = value; invalidate() }
 
     private val dp = resources.displayMetrics.density
-    private val sp = resources.displayMetrics.scaledDensity
+    private val sp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 1f, resources.displayMetrics)
 
     // ===== O'lchamlar (dp) =====
     // Gorizontal rejimda ekran past bo'ladi - tugmalar past qilinadi

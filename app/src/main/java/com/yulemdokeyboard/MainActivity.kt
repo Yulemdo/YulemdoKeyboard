@@ -20,7 +20,6 @@ import android.graphics.drawable.ClipDrawable
 import android.view.MotionEvent
 import android.widget.SeekBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.widget.SwitchCompat
 import com.yulemdokeyboard.model.Languages
 import com.yulemdokeyboard.model.LayoutStorage
