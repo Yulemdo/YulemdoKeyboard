@@ -12,7 +12,9 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.BaseAdapter
 import android.widget.GridLayout
+import android.widget.ListView
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -54,6 +56,14 @@ class EmojiPanel(
         EmojiData.categories.map { supported(it.emojis.split(" ").filter { e -> e.isNotBlank() }) }
     }
 
+    // "Hammasi" bo'limi: ~1900 emoji, shuning uchun faqat ko'ringan qatorlar yaratiladi (ListView)
+    private val allList = ListView(context).apply {
+        divider = null
+        isVerticalScrollBarEnabled = false
+        overScrollMode = OVER_SCROLL_NEVER
+        selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+        visibility = GONE
+    }
     private val browseBox = LinearLayout(context).apply { orientation = VERTICAL }
     private val queryText = TextView(context)
     private val closeIcon = IconView(context, IconView.Type.CLOSE, iconColor)
@@ -76,6 +86,7 @@ class EmojiPanel(
         addView(buildSearchRow(), LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (46 * dp).toInt()))
 
         browseBox.addView(scroll, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        browseBox.addView(allList, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         // ingichka ajratuvchi chiziq
         val line = View(context).apply {
             setBackgroundColor(if (night) Color.parseColor("#33FFFFFF") else Color.parseColor("#1F000000"))
@@ -88,7 +99,7 @@ class EmojiPanel(
         addView(resultsScroll, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (56 * dp).toInt()))
 
         // oxirgi turgan bo'lim ochiladi
-        select(prefs.getInt(KEY_TAB, 0).coerceIn(RECENT_INDEX, EmojiData.categories.size - 1))
+        select(prefs.getInt(KEY_TAB, 0).coerceIn(ALL_INDEX, EmojiData.categories.size - 1))
     }
 
     // ===== Qidiruv =====
@@ -149,7 +160,7 @@ class EmojiPanel(
         }
     }
 
-    fun setLang(l: String) { lang = l; updateQueryText(); if (searching) renderResults() }
+    fun setLang(l: String) { lang = l; updateQueryText(); (allList.adapter as? BaseAdapter)?.notifyDataSetChanged(); if (searching) renderResults() }
 
     /** Qidiruv rejimi boshlanadi (klaviatura pastda ko'rinib turadi, yozilgan harflar shu maydonga tushadi). */
     fun beginSearch(l: String) {
@@ -226,6 +237,7 @@ class EmojiPanel(
 
         // Oxirgi ishlatilganlar
         addTab(bar, RECENT_INDEX, IconView.Type.CLOCK)
+        addTab(bar, ALL_INDEX, IconView.Type.GRID)
         // Oddiy kategoriyalar
         EmojiData.categories.forEachIndexed { i, cat -> addTab(bar, i, cat.icon) }
 
@@ -281,13 +293,78 @@ class EmojiPanel(
     private fun select(index: Int) {
         currentIndex = index
         prefs.edit().putInt(KEY_TAB, index).apply()
-        val grid = if (index == RECENT_INDEX) buildRecentGrid()
-        else grids.getOrPut(index) { buildGridFromList(categories[index]) }
-        scroll.removeAllViews()
-        (grid.parent as? ViewGroup)?.removeView(grid)
-        scroll.addView(grid)
-        scroll.scrollTo(0, 0)
+        if (index == ALL_INDEX) {
+            scroll.visibility = GONE
+            allList.visibility = VISIBLE
+            if (allList.adapter == null) allList.adapter = AllAdapter()
+        } else {
+            allList.visibility = GONE
+            scroll.visibility = VISIBLE
+            val grid = if (index == RECENT_INDEX) buildRecentGrid()
+            else grids.getOrPut(index) { buildGridFromList(categories[index]) }
+            scroll.removeAllViews()
+            (grid.parent as? ViewGroup)?.removeView(grid)
+            scroll.addView(grid)
+            scroll.scrollTo(0, 0)
+        }
         highlightTab()
+    }
+
+    private fun categoryName(i: Int): String {
+        val names = when (lang) {
+            "ru" -> listOf("Смайлы и эмоции", "Люди", "Животные и природа", "Еда и напитки", "Активности", "Путешествия и места", "Предметы", "Символы", "Флаги")
+            "en" -> listOf("Smileys & emotion", "People", "Animals & nature", "Food & drink", "Activities", "Travel & places", "Objects", "Symbols", "Flags")
+            "kaa" -> listOf("Júz sezimleri", "Adamlar", "Haywanlar hám tábiyat", "Awqat hám ishimlikler", "Sport hám oyınlar", "Sayaxat hám orınlar", "Zatlar", "Belgiler", "Bayraqlar")
+            else -> listOf("Yuzlar va hissiyotlar", "Odamlar", "Hayvonlar va tabiat", "Ovqat va içimliklar", "Faoliyat va öyinlar", "Sayohat va joylar", "Buyumlar", "Belgilar", "Bayroqlar")
+                .map { if (lang == "uz2") com.yulemdokeyboard.AppStrings.toV2(it) else it }
+        }
+        return names[i]
+    }
+
+    /** Qator: bo'lim sarlavhasi (String) yoki 8 tagacha emoji (List). */
+    private inner class AllAdapter : BaseAdapter() {
+        private val columns = 8
+        private val rows: List<Any> = categories.flatMapIndexed { i, list ->
+            listOf<Any>(i) + list.chunked(columns)
+        }
+        override fun getCount() = rows.size
+        override fun getItem(position: Int) = rows[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getViewTypeCount() = 2
+        override fun getItemViewType(position: Int) = if (rows[position] is Int) 0 else 1
+        override fun isEnabled(position: Int) = false
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val item = rows[position]
+            if (item is Int) {
+                val tv = convertView as? TextView ?: TextView(context).apply {
+                    textSize = 13f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setTextColor(if (night) Color.parseColor("#A0A0A5") else Color.parseColor("#66666C"))
+                    setPadding((12 * dp).toInt(), (10 * dp).toInt(), 0, (4 * dp).toInt())
+                }
+                tv.text = categoryName(item)
+                return tv
+            }
+            val row = convertView as? LinearLayout ?: LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                repeat(columns) {
+                    addView(TextView(context).apply {
+                        textSize = 26f
+                        gravity = Gravity.CENTER
+                    }, LayoutParams(0, (46 * dp).toInt(), 1f))
+                }
+            }
+            val list = item as List<*>
+            for (c in 0 until columns) {
+                val tv = row.getChildAt(c) as TextView
+                val e = list.getOrNull(c) as String?
+                tv.text = e ?: ""
+                tv.setOnClickListener(if (e == null) null else OnClickListener { selectEmoji(e) })
+                tv.isClickable = e != null
+            }
+            return row
+        }
     }
 
     private fun highlightTab() {
@@ -376,6 +453,7 @@ class EmojiPanel(
 
     private companion object {
         const val RECENT_INDEX = -1
+        const val ALL_INDEX = -2
         const val KEY_RECENT = "recent_emojis"
         const val KEY_TAB = "last_tab"
         const val MAX_RECENT = 40

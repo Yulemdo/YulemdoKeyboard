@@ -780,6 +780,7 @@ class YulemdoInputMethodService : InputMethodService() {
 
     private fun showEmoji() {
         hideStrip()
+        emojiPanel.setLang(lang)
         sectionsPanel.visibility = View.GONE
         keyboardView.visibility = View.GONE
         clipPanel.visibility = View.GONE
