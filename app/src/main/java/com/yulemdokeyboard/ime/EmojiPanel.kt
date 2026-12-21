@@ -17,6 +17,7 @@ import android.widget.GridLayout
 import android.widget.ListView
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 
@@ -214,6 +215,7 @@ class EmojiPanel(
                 textSize = 26f
                 gravity = Gravity.CENTER
                 setOnClickListener { selectEmoji(e) }
+                bindSkins(this, e)
             }
             resultsRow.addView(tv, LayoutParams((48 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         }
@@ -284,6 +286,7 @@ class EmojiPanel(
     }
 
     override fun onDetachedFromWindow() {
+        skinMenu?.dismiss()
         repeating = false
         handler.removeCallbacks(repeatRunnable)
         super.onDetachedFromWindow()
@@ -362,6 +365,7 @@ class EmojiPanel(
                 tv.text = e ?: ""
                 tv.setOnClickListener(if (e == null) null else OnClickListener { selectEmoji(e) })
                 tv.isClickable = e != null
+                bindSkins(tv, e)
             }
             return row
         }
@@ -410,12 +414,57 @@ class EmojiPanel(
             tv.textSize = 26f
             tv.gravity = Gravity.CENTER
             tv.setOnClickListener { selectEmoji(e) }
+            bindSkins(tv, e)
             val lp = GridLayout.LayoutParams()
             lp.width = cellW
             lp.height = cellH
             grid.addView(tv, lp)
         }
         return grid
+    }
+
+    // ===== Teri rangi: emojini bosib turing =====
+    private var skinMenu: PopupWindow? = null
+
+    private fun bindSkins(v: View, e: String?) {
+        val list = e?.let { EmojiData.skins[it] }
+        if (e == null || list == null) {
+            v.setOnLongClickListener(null)
+            v.isLongClickable = false
+            return
+        }
+        v.setOnLongClickListener { showSkins(it, listOf(e) + supported(list)); true }
+    }
+
+    private fun showSkins(anchor: View, variants: List<String>) {
+        skinMenu?.dismiss()
+        com.yulemdokeyboard.Haptics.tick(context, long = true)
+        val cell = (44 * dp).toInt()
+        val pad = (4 * dp).toInt()
+        val row = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            setPadding(pad, pad, pad, pad)
+            background = com.yulemdokeyboard.WarmBg(night, 16 * dp, dp)
+        }
+        variants.forEach { e ->
+            row.addView(TextView(context).apply {
+                text = e
+                textSize = 26f
+                gravity = Gravity.CENTER
+                setOnClickListener { skinMenu?.dismiss(); selectEmoji(e) }
+            }, LayoutParams(cell, cell))
+        }
+        val screenW = resources.displayMetrics.widthPixels
+        val w = minOf(cell * variants.size + pad * 2, screenW)
+        val at = IntArray(2)
+        anchor.getLocationOnScreen(at)
+        val x = (at[0] + anchor.width / 2 - w / 2).coerceIn(0, maxOf(0, screenW - w))
+        skinMenu = PopupWindow(row, w, cell + pad * 2, false).apply {
+            isOutsideTouchable = true
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
+            showAtLocation(this@EmojiPanel, Gravity.NO_GRAVITY, x, at[1] - cell - pad * 2)
+        }
     }
 
     private fun selectEmoji(e: String) {
@@ -442,6 +491,7 @@ class EmojiPanel(
     /** Panel qayta ochilganda "oxirgilar" yangilanadi. */
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        if (visibility != VISIBLE) skinMenu?.dismiss()
         if (changedView === this && visibility == VISIBLE && currentIndex == RECENT_INDEX && !searching) select(RECENT_INDEX)
     }
 
@@ -470,13 +520,17 @@ object EmojiData {
     var categories: List<Category> = emptyList()
         private set
     private var full: Map<String, String> = emptyMap()
+    /** Emoji -> teri rangi variantlari. */
+    var skins: Map<String, List<String>> = emptyMap()
+        private set
 
     /** Emojilarning to'liq ro'yxati assets/emoji dan bir marta o'qiladi. */
     fun load(ctx: Context) {
         if (categories.isNotEmpty()) return
         fun lines(name: String) = ctx.assets.open("emoji/$name").bufferedReader().useLines { l -> l.filter { it.isNotBlank() }.toList() }
         val data = lines("emoji.txt")
-        val parts = data.map { it.split('|', limit = 3) }
+        val parts = data.map { it.split('|') }
+        skins = parts.filter { it.size > 4 && it[4].isNotBlank() }.associate { it[1] to it[4].split(' ') }
         full = parts.associate { it[1].replace("\uFE0F", "") to it[1] }
         categories = icons.mapIndexed { i, icon ->
             Category(icon, parts.filter { it[0].toInt() == i }.joinToString(" ") { it[1] })

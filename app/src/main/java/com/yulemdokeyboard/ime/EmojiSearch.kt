@@ -21,9 +21,16 @@ object EmojiSearch {
         return sb.toString().replace("sh", "s").replace("ch", "c").replace("gh", "g")
     }
 
-    private val ws = Regex("\\s+")
+    private val ws = Regex("[\\s;,:()\"«»“”.]+")
 
-    private class Entry(val emoji: String, val tokens: List<String>)
+    private class Entry(
+        val emoji: String,
+        val names: List<List<String>>,   // rasmiy nomlar (har tilda bittadan)
+        val tags: Set<String>,           // kalit so'zlar
+        val related: Set<String>         // ma'nodosh so'zlar
+    ) {
+        val nameWords = names.flatten().toSet()
+    }
 
     @Volatile
     private var entries: List<Entry> = emptyList()
@@ -31,61 +38,108 @@ object EmojiSearch {
     private fun words(s: String) = norm(s).split(ws).filter { it.isNotBlank() }
     private fun bare(e: String) = e.replace("\uFE0F", "")
 
-    /** emojiLines - "bo'lim|emoji|kalit so'zlar"; synonymLines - har qatorda bitta ma'nodosh so'zlar guruhi. */
+    /** emojiLines - "bo'lim|emoji|nomlar;...|kalit so'zlar|teri ranglari". */
     fun load(emojiLines: List<String>, synonymLines: List<String>) {
         if (entries.isNotEmpty()) return
         val extra = DATA.lines().filter { it.isNotBlank() }
             .associate { line -> bare(line.substringBefore('|').trim()) to line.substringAfter('|').replace('|', ' ') }
         val groups = synonymLines.map { words(it).toSet() }.filter { it.isNotEmpty() }
         entries = emojiLines.mapNotNull { line ->
-            val p = line.split('|', limit = 3)
-            if (p.size < 3) return@mapNotNull null
-            val own = LinkedHashSet(words(p[2] + " " + (extra[bare(p[1])] ?: "")))
-            val more = groups.filter { g -> g.any { it in own } }.flatten()
-            Entry(p[1], (own + more).toList())
+            val p = line.split('|')
+            if (p.size < 4) return@mapNotNull null
+            val names = p[2].split(';').map { words(it) }.filter { it.isNotEmpty() }
+            val tags = HashSet(words(p[3] + " " + (extra[bare(p[1])] ?: "")))
+            val own = tags + names.flatten()
+            val related = groups.filter { g -> g.any { it in own } }.flatten().toHashSet() - own
+            Entry(p[1], names, tags, related)
         }
     }
 
-    /** EmojiData.categories tartibi bilan bir xil: yuzlar, odamlar, hayvonlar, ovqat, sport, sayohat, buyumlar, belgilar, bayroqlar. */
-    private val catTokens: List<List<String>> by lazy {
-        CATEGORY_DATA.lines().filter { it.isNotBlank() }.map { norm(it.replace("|", " ")).split(ws).filter { t -> t.isNotBlank() } }
+    // O'zbek va rus tillaridagi ko'p uchraydigan qo'shimchalar (o'zakni topish uchun)
+    private val endings = listOf(
+        "larni", "larga", "lar", "ning", "imiz", "ning", "ni", "ga", "da", "im", "lik", "li",
+        "ами", "ов", "ами", "ы", "и", "а", "у", "es", "s", "ing"
+    )
+
+    private val cyr = mapOf(
+        'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'е' to "e", 'ж' to "j", 'з' to "z", 'и' to "i",
+        'й' to "y", 'к' to "k", 'л' to "l", 'м' to "m", 'н' to "n", 'о' to "o", 'п' to "p", 'р' to "r", 'с' to "s",
+        'т' to "t", 'у' to "u", 'ф' to "f", 'х' to "x", 'ч' to "c", 'ш' to "s", 'э' to "e", 'ю' to "yu", 'я' to "ya",
+        'ў' to "o", 'қ' to "q", 'ғ' to "g", 'ҳ' to "h", 'ъ' to "", 'ь' to ""
+    )
+
+    /** So'zning qidiriladigan shakllari: o'zi, kirilldan lotinga, qo'shimchasiz (jarima bilan). */
+    private fun forms(q: String): List<Pair<String, Int>> {
+        val out = mutableListOf(q to 0)
+        if (q.any { it in cyr }) out.add(q.map { cyr[it] ?: it.toString() }.joinToString("") to 1)
+        endings.filter { q.length - it.length >= (if (it == "lar") 2 else 3) && q.endsWith(it) }.forEach { out.add(q.dropLast(it.length) to 2) }
+        return out
     }
 
-    /** -1 - mos kelmadi; aks holda moslik darajasi (yuqori - yaxshiroq). Barcha so'zlar mos kelishi shart. */
-    private fun score(qs: List<String>, toks: List<String>): Int {
+    /** Bitta harfli xato (yoki qo'shni harflar almashgan) bormi. */
+    private fun typo(a: String, b: String): Boolean {
+        if (kotlin.math.abs(a.length - b.length) > 1) return false
+        var i = 0
+        while (i < a.length && i < b.length && a[i] == b[i]) i++
+        if (i == a.length || i == b.length) return true
+        return a.substring(i + 1) == b.substring(i + 1) || a.substring(i) == b.substring(i + 1) ||
+            a.substring(i + 1) == b.substring(i) ||
+            (i + 1 < a.length && i + 1 < b.length && a[i] == b[i + 1] && a[i + 1] == b[i] && a.substring(i + 2) == b.substring(i + 2))
+    }
+
+    private fun wordScore(q: String, e: Entry): Int = when {
+        q in e.nameWords -> 100
+        q in e.tags -> 80
+        e.nameWords.any { it.startsWith(q) } -> 60
+        e.tags.any { it.startsWith(q) } -> 45
+        q in e.related -> 35
+        q.length >= 3 && e.related.any { it.startsWith(q) } -> 25
+        q.length >= 3 && (e.nameWords.any { it.contains(q) } || e.tags.any { it.contains(q) }) -> 15
+        else -> -1
+    }
+
+    /** strict=false bo'lsa xatoli yozilgan so'z ham qabul qilinadi. */
+    private fun score(qs: List<String>, e: Entry, strict: Boolean): Int {
         var total = 0
         for (q in qs) {
             var best = -1
-            for (t in toks) {
-                val m = when {
-                    t == q -> 3
-                    t.startsWith(q) -> 2
-                    q.length >= 3 && t.contains(q) -> 1
-                    else -> -1
-                }
-                if (m > best) best = m
+            for ((f, penalty) in forms(q)) {
+                val s = wordScore(f, e)
+                if (s >= 0) best = maxOf(best, s - penalty * 5)
             }
+            if (best < 0 && !strict && q.length >= 4 &&
+                (e.nameWords.any { typo(q, it) } || e.tags.any { typo(q, it) })) best = 8
             if (best < 0) return -1
             total += best
         }
+        // butun nom aynan mos kelsa (masalan "quyosh" -> ☀️) eng tepaga
+        if (e.names.any { it == qs }) total += 200
+        else if (e.names.any { it.firstOrNull() == qs.first() }) total += 20
         return total
     }
 
-    /** categories - EmojiData.categories[i].emojis (bo'sh joy bilan ajratilgan). */
     fun search(query: String, categories: List<String>): List<String> {
-        val qs = norm(query).split(ws).filter { it.isNotBlank() }
+        val qs = words(query)
         if (qs.isEmpty()) return emptyList()
-        val result = LinkedHashSet<String>()
-        entries.map { it to score(qs, it.tokens) }
-            .filter { it.second >= 0 }
-            .sortedWith(compareByDescending<Pair<Entry, Int>> { it.second }.thenBy { it.first.tokens.size })
-            .forEach { result.add(it.first.emoji) }
+        fun run(strict: Boolean) = entries.mapNotNull { e ->
+            val s = score(qs, e, strict)
+            if (s < 0) null else e to s
+        }.sortedWith(compareByDescending<Pair<Entry, Int>> { it.second }.thenBy { it.first.nameWords.size })
+            .map { it.first.emoji }
+        val result = LinkedHashSet(run(true))
+        // natija kam bo'lsa - xato yozilgan deb ham qidiramiz
+        if (result.size < 8) result.addAll(run(false))
         catTokens.forEachIndexed { i, toks ->
-            if (i < categories.size && score(qs, toks) >= 0) {
+            if (i < categories.size && qs.all { q -> toks.any { it == q } }) {
                 categories[i].split(" ").filter { it.isNotBlank() }.forEach { result.add(it) }
             }
         }
         return result.toList()
+    }
+
+    /** Bo'lim nomlari: yuzlar, odamlar, hayvonlar, ovqat, sport, sayohat, buyumlar, belgilar, bayroqlar. */
+    private val catTokens: List<List<String>> by lazy {
+        CATEGORY_DATA.lines().filter { it.isNotBlank() }.map { words(it.replace("|", " ")) }
     }
 
     // emoji|English|Русский|Özbekça|Qaraqalpaqsha

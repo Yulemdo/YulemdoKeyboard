@@ -547,7 +547,7 @@ class YulemdoInputMethodService : InputMethodService() {
             listOf("^", "%", "<", ">", "{", "}", "\\", "|", "`", "~")
         ),
         2 to listOf(
-            listOf("¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹", "⁰"),
+            listOf("₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉", "₀"),   // pastki indekslar
             listOf("±", "×", "÷", "√", "π", "∞", "≈", "≠", "≤", "≥", "∆"),
             listOf("¢", "¥", "₽", "₴", "₺", "₹", "₩", "¤", "฿", "₦", "‰"),
             listOf("™", "©", "®", "§", "¶", "†", "‡", "…", "«", "»")
@@ -621,7 +621,9 @@ class YulemdoInputMethodService : InputMethodService() {
         capsLock = false
         syncShift()
         keyboardView.altKeys =
-            if (p != Page.LETTERS) emptyMap()
+            // 1-belgilar sahifasida raqamni bosib tursangiz - daraja; harflar sahifasida raqamlar oddiy
+            if (p == Page.SYM1) "1234567890".indices.associate { "1234567890"[it].toString() to "¹²³⁴⁵⁶⁷⁸⁹⁰"[it].toString() }
+            else if (p != Page.LETTERS) emptyMap()
             else when (lang) {
                 Languages.RU -> mapOf("е" to "ё", "ь" to "ъ")
                 Languages.UZ2 -> mapOf("ʻ" to "ʼ")
