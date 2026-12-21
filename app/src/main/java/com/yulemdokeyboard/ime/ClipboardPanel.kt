@@ -37,6 +37,49 @@ object ClipStorage {
             .putString(key, JSONArray(list).toString()).apply()
     }
 
+    // ===== Rasmlar: ro'yxatda "img:<fayl>" ko'rinishida saqlanadi, fayl filesDir/clipimg ichida =====
+    const val IMG = "img:"
+    fun isImage(t: String) = t.startsWith(IMG)
+    fun imageFile(ctx: Context, entry: String): java.io.File =
+        java.io.File(java.io.File(ctx.filesDir, "clipimg"), entry.removePrefix(IMG))
+
+    private fun deleteImage(ctx: Context, entry: String) {
+        if (!isImage(entry)) return
+        // Boshqa ro'yxatda ham bo'lsa (mahkamlangan) fayl qoladi
+        if (recent(ctx).contains(entry) || pinned(ctx).contains(entry)) return
+        try { imageFile(ctx, entry).delete() } catch (_: Exception) { }
+    }
+
+    /** Rasmni kichraytirib (eng uzun tomoni ~1600 px, JPEG) saqlaydi va tarixga qo'shadi. */
+    fun addImage(ctx: Context, uri: android.net.Uri): Boolean {
+        return try {
+            val cr = ctx.contentResolver
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
+            val bmp = cr.openInputStream(uri)?.use {
+                android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: return false
+            val dir = java.io.File(ctx.filesDir, "clipimg").apply { mkdirs() }
+            val name = System.currentTimeMillis().toString() + ".jpg"
+            java.io.FileOutputStream(java.io.File(dir, name)).use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+            bmp.recycle()
+            addRecent(ctx, IMG + name)
+            true
+        } catch (e: Exception) { false }
+    }
+
+    /** Oxirgilar ichidagi rasmlarni (fayllari bilan) o'chiradi. */
+    fun clearRecentImages(ctx: Context) {
+        val l = recent(ctx)
+        val imgs = l.filter { isImage(it) }
+        if (imgs.isEmpty()) return
+        save(ctx, "recent", l.filter { !isImage(it) })
+        imgs.forEach { deleteImage(ctx, it) }
+    }
+
     fun recent(ctx: Context) = load(ctx, "recent")
     fun pinned(ctx: Context) = load(ctx, "pinned")
 
@@ -48,15 +91,22 @@ object ClipStorage {
         val list = recent(ctx)
         list.remove(t)
         list.add(0, t)
-        while (list.size > MAX_RECENT) list.removeAt(list.size - 1)
+        val dropped = ArrayList<String>()
+        while (list.size > MAX_RECENT) dropped.add(list.removeAt(list.size - 1))
         save(ctx, "recent", list)
+        dropped.forEach { deleteImage(ctx, it) }
     }
 
-    fun removeRecent(ctx: Context, text: String) {
+    fun removeRecent(ctx: Context, text: String, deleteFile: Boolean = true) {
         val l = recent(ctx); l.remove(text); save(ctx, "recent", l)
+        if (deleteFile) deleteImage(ctx, text)
     }
 
-    fun clearRecent(ctx: Context) = save(ctx, "recent", emptyList())
+    fun clearRecent(ctx: Context) {
+        val imgs = recent(ctx).filter { isImage(it) }
+        save(ctx, "recent", emptyList())
+        imgs.forEach { deleteImage(ctx, it) }
+    }
 
     /** false qaytarsa - limit (25) to'lgan. */
     fun pin(ctx: Context, text: String): Boolean {
@@ -65,7 +115,7 @@ object ClipStorage {
         if (p.size >= MAX_PINNED) return false
         p.add(0, text)
         save(ctx, "pinned", p)
-        removeRecent(ctx, text)
+        removeRecent(ctx, text, deleteFile = false)
         return true
     }
 
@@ -76,6 +126,7 @@ object ClipStorage {
 
     fun removePinned(ctx: Context, text: String) {
         val p = pinned(ctx); p.remove(text); save(ctx, "pinned", p)
+        deleteImage(ctx, text)
     }
 }
 
@@ -403,6 +454,30 @@ class ClipboardPanel(
         }, LayoutParams(WRAP, WRAP).apply { topMargin = px(2) })
     }
 
+    private fun imageLabel() = when (lang) {
+        Languages.RU -> "Изображение"
+        Languages.EN -> "Image"
+        Languages.KAA -> "Súwret"
+        Languages.UZC -> "Расм"
+        else -> "Rasm"
+    }
+
+    /** Kichik ko'rinish (kesh bilan): fayl kichraytirib o'qiladi. */
+    private val thumbs = object : android.util.LruCache<String, android.graphics.Bitmap>(40) {}
+    private fun thumb(entry: String): android.graphics.Bitmap? {
+        thumbs.get(entry)?.let { return it }
+        return try {
+            val f = ClipStorage.imageFile(context, entry)
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(f.path, o)
+            var sample = 1
+            while (o.outWidth / (sample * 2) >= px(300)) sample *= 2
+            val b = android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            if (b != null) thumbs.put(entry, b)
+            b
+        } catch (e: Exception) { null }
+    }
+
     private fun kindOf(t: String, s: ClipStrings): String {
         val x = t.trim()
         val digits = x.count { it.isDigit() }
@@ -423,7 +498,8 @@ class ClipboardPanel(
         val isPinned = tab == TAB_PINNED
         val sel = selecting && selected.contains(text)
         val open = expanded.contains(text)
-        val longText = text.length > 110 || text.count { it == '\n' } >= 3
+        val isImg = ClipStorage.isImage(text)
+        val longText = !isImg && (text.length > 110 || text.count { it == '\n' } >= 3)
 
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -445,7 +521,16 @@ class ClipboardPanel(
         }
 
         val col = LinearLayout(context).apply { orientation = VERTICAL }
-        col.addView(TextView(context).apply {
+        if (isImg) {
+            col.addView(android.widget.ImageView(context).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                setImageBitmap(thumb(text))
+                clipToOutline = true
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, 8 * dp) }
+                }
+            }, LayoutParams(px(150), px(84)))
+        } else col.addView(TextView(context).apply {
             this.text = text
             setTextColor(fg)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
@@ -454,7 +539,7 @@ class ClipboardPanel(
             ellipsize = TextUtils.TruncateAt.END
         })
         col.addView(TextView(context).apply {
-            this.text = "${kindOf(text, s)} \u00B7 ${text.length} ${s.chars}"
+            this.text = if (isImg) imageLabel() else "${kindOf(text, s)} \u00B7 ${text.length} ${s.chars}"
             setTextColor(sub)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             isSingleLine = true

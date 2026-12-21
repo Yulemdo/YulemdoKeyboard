@@ -14,4 +14,8 @@ object TypingPrefs {
     /** Nusxalanganlar tarixini saqlash (yoqiq/o'chiq). Parol maydonidan nusxalangan matn bundan qat'i nazar saqlanmaydi. */
     fun clipOn(ctx: Context) = prefs(ctx).getBoolean("clip", true)
     fun setClip(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("clip", on).apply()
+
+    /** Nusxalangan rasm va skrinshotlarni ham tarixga saqlash. */
+    fun clipImagesOn(ctx: Context) = prefs(ctx).getBoolean("clip_images", true)
+    fun setClipImages(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("clip_images", on).apply()
 }

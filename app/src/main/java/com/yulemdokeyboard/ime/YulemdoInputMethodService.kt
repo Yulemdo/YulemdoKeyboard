@@ -171,6 +171,42 @@ class YulemdoInputMethodService : InputMethodService() {
      * Xavfsizlik: sozlamada o'chirilgan bo'lsa, nusxa "maxfiy" deb belgilangan bo'lsa (Android 13+,
      * masalan parol menejerlaridan) yoki joriy maydon parol maydoni bo'lsa - hech narsa saqlanmaydi.
      */
+    private var lastImageUri: String? = null
+    private var selfClipUri: String? = null   // o'zimiz qo'ygan rasm nusxasi qayta saqlanmasin
+
+    /** Tarixdagi rasmni maydonga qo'yadi; maydon rasm qabul qilmasa, nusxa sifatida tizim buferiga qo'yadi. */
+    private fun pasteClipImage(entry: String) {
+        val file = ClipStorage.imageFile(this, entry)
+        if (!file.exists()) return
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.clipimages", file)
+            val ei = currentInputEditorInfo
+            val ic = currentInputConnection
+            val accepts = ei != null && androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei)
+                .any { android.content.ClipDescription.compareMimeTypes("image/jpeg", it) }
+            if (accepts && ic != null) {
+                val info = androidx.core.view.inputmethod.InputContentInfoCompat(
+                    uri, android.content.ClipDescription("image", arrayOf("image/jpeg")), null
+                )
+                val flags = if (Build.VERSION.SDK_INT >= 25) androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION else 0
+                if (androidx.core.view.inputmethod.InputConnectionCompat.commitContent(ic, ei, info, flags, null)) {
+                    hideEmoji()
+                    return
+                }
+            }
+            selfClipUri = uri.toString()
+            clipManager?.setPrimaryClip(android.content.ClipData.newUri(contentResolver, "image", uri))
+            val msg = when (lang) {
+                Languages.RU -> "Поле не принимает изображения. Изображение скопировано — нажмите и удерживайте поле, затем «Вставить»"
+                Languages.EN -> "This field doesn't accept images. Image copied — long-press the field and choose Paste"
+                Languages.KAA -> "Bul maydan súwretti qabıllamaydı. Súwret kóshirildi — maydandı uzaq basıp «Qoyıw»dı tańlań"
+                Languages.UZC -> "Бу майдон расмни қабул қилмайди. Расм нусхаланди — майдонни босиб туриб «Қўйиш»ни танланг"
+                else -> com.yulemdokeyboard.AppStrings.uzFor(lang, "Bu maydon rasm qabul qilmaydi. Rasm nusxalandi — maydonni bosib turib «Qöyiş»ni tanlang")
+            }
+            android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+        } catch (_: Exception) { }
+    }
+
     private fun captureClip() {
         try {
             if (!TypingPrefs.clipOn(this)) return
@@ -183,7 +219,24 @@ class YulemdoInputMethodService : InputMethodService() {
                 if (sensitive) return
             }
             if (isPasswordField(currentInputEditorInfo)) return
-            val t = clip.getItemAt(0).coerceToText(this)?.toString() ?: return
+            val item = clip.getItemAt(0)
+            val desc = clip.description
+            val isImage = (0 until desc.mimeTypeCount).any { desc.getMimeType(it).startsWith("image/") }
+            val uri = item.uri
+            if (isImage && uri != null) {
+                // Rasm / skrinshot: sozlamada yoqilgan bo'lsa saqlanadi (fonda, kichraytirilgan holda)
+                if (!TypingPrefs.clipImagesOn(this)) return
+                val u = uri.toString()
+                if (u == lastImageUri || u == selfClipUri) return
+                lastImageUri = u
+                worker.execute {
+                    if (ClipStorage.addImage(applicationContext, uri)) {
+                        main.post { if (::clipPanel.isInitialized && clipPanel.visibility == View.VISIBLE) clipPanel.refresh() }
+                    }
+                }
+                return
+            }
+            val t = item.coerceToText(this)?.toString() ?: return
             ClipStorage.addRecent(this, t)
             if (::clipPanel.isInitialized && clipPanel.visibility == View.VISIBLE) clipPanel.refresh()
         } catch (_: Exception) { }
@@ -236,7 +289,10 @@ class YulemdoInputMethodService : InputMethodService() {
         clipPanel = ClipboardPanel(
             this,
             baseHeight = panelHeightPx,
-            onPaste = { text -> currentInputConnection?.commitText(text, 1); resetTyping(); hideEmoji() },
+            onPaste = { text ->
+                if (ClipStorage.isImage(text)) pasteClipImage(text)
+                else { currentInputConnection?.commitText(text, 1); resetTyping(); hideEmoji() }
+            },
             onBack = { hideEmoji() }
         )
         body.addView(

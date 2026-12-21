@@ -127,5 +127,13 @@ class SectionsPanel(context: Context, private val onBack: () -> Unit) : ScrollVi
             TypingPrefs.setClip(context, on)
             if (!on) ClipStorage.clearRecent(context)
         }
+        row(
+            tr("Rasm va skrinşotlar", "Изображения и скриншоты", "Images and screenshots", "Súwret hám skrinshotlar"),
+            tr("Nusxalangan rasm va skrinşotlarni ham tarixga saqlaydi. Öçirilsa, saqlangan rasmlar tozalanadi", "Сохраняет скопированные изображения и скриншоты в истории. При выключении они удаляются", "Also saves copied images and screenshots in history. Turning this off deletes saved images", "Kóshirilgen súwret hám skrinshotlardı da tariyxqa saqlaydı. Óshirilse, saqlanǵan súwretler tazalanadı"),
+            TypingPrefs.clipImagesOn(context)
+        ) { on ->
+            TypingPrefs.setClipImages(context, on)
+            if (!on) ClipStorage.clearRecentImages(context)
+        }
     }
 }
