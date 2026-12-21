@@ -176,7 +176,6 @@ class YulemdoInputMethodService : InputMethodService() {
      */
     // ===== Skrinshotlarni avtomatik saqlash: galereyaga tushgan yangi skrinshot nusxalanganlar tarixiga qo'shiladi =====
     private var shotObserver: android.database.ContentObserver? = null
-    private var lastShotId = -1L
 
     private fun syncShotWatch() {
         val want = TypingPrefs.clipOn(this) && TypingPrefs.clipImagesOn(this) && MediaAccess.has(this)
@@ -199,40 +198,51 @@ class YulemdoInputMethodService : InputMethodService() {
         shotObserver = null
     }
 
+    /** Oxirgi 10 daqiqadagi hali saqlanmagan skrinshotlarni tarixga qo'shadi. */
     private fun checkNewScreenshot() {
-        if (!TypingPrefs.clipOn(this) || !TypingPrefs.clipImagesOn(this)) return
+        if (!TypingPrefs.clipOn(this) || !TypingPrefs.clipImagesOn(this) || !MediaAccess.has(this)) return
         val app = applicationContext
         worker.execute {
             try {
-                val base = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                val since = System.currentTimeMillis() / 1000 - 20
+                val prefs = app.getSharedPreferences("yulemdo_typing", MODE_PRIVATE)
+                var last = prefs.getLong("last_shot_id", -1L)
+                val media = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                val idCol = android.provider.MediaStore.Images.Media._ID
+                val dateCol = android.provider.MediaStore.Images.Media.DATE_ADDED
                 val proj = arrayOf(
-                    android.provider.MediaStore.Images.Media._ID,
+                    idCol,
                     android.provider.MediaStore.Images.Media.DISPLAY_NAME,
-                    android.provider.MediaStore.Images.Media.DATE_ADDED,
                     android.provider.MediaStore.Images.Media.DATA
                 )
-                app.contentResolver.query(
-                    base, proj, "${android.provider.MediaStore.Images.Media.DATE_ADDED} >= ?", arrayOf(since.toString()),
-                    "${android.provider.MediaStore.Images.Media.DATE_ADDED} DESC"
-                )?.use { c ->
+                val since = System.currentTimeMillis() / 1000 - 600
+                var added = false
+                app.contentResolver.query(media, proj, "$dateCol >= ?", arrayOf(since.toString()), "$idCol ASC")?.use { c ->
                     while (c.moveToNext()) {
                         val id = c.getLong(0)
-                        val hint = ((c.getString(1) ?: "") + " " + (c.getString(3) ?: "")).lowercase()
-                        if (!(hint.contains("screenshot") || hint.contains("screen_shot") || hint.contains("skrin") || hint.contains("скриншот"))) continue
-                        if (id <= lastShotId) continue
-                        lastShotId = id
-                        val uri = android.content.ContentUris.withAppendedId(base, id)
-                        if (ClipStorage.addImage(app, uri)) {
-                            main.post { if (::clipPanel.isInitialized && clipPanel.visibility == View.VISIBLE) clipPanel.refresh() }
-                        }
-                        break
+                        if (id <= last) continue
+                        val hint = ((c.getString(1) ?: "") + " " + (c.getString(2) ?: "")).lowercase()
+                        if (listOf("screenshot", "screen_shot", "skrin", "скриншот").none { hint.contains(it) }) continue
+                        // O'qib bo'lmasa (fayl hali yozilayotgan bo'lsa) keyingi safar qayta urinamiz
+                        if (!ClipStorage.addImage(app, android.content.ContentUris.withAppendedId(media, id))) break
+                        last = id
+                        prefs.edit().putLong("last_shot_id", id).apply()
+                        added = true
                     }
                 }
+                if (added) main.post { if (::clipPanel.isInitialized && clipPanel.visibility == View.VISIBLE) clipPanel.refresh() }
             } catch (e: Exception) {
                 android.util.Log.w("Yulemdo", "screenshot watch", e)
             }
         }
+    }
+
+    /** Ruxsat yo'q bo'lsa, nusxalanganlar birinchi ochilganda bir marta so'raladi. */
+    private fun askMediaOnce() {
+        if (!TypingPrefs.clipOn(this) || !TypingPrefs.clipImagesOn(this) || MediaAccess.has(this)) return
+        val prefs = getSharedPreferences("yulemdo_typing", MODE_PRIVATE)
+        if (prefs.getBoolean("asked_media", false)) return
+        prefs.edit().putBoolean("asked_media", true).apply()
+        MediaAccess.request(this)
     }
 
     private var lastImageUri: String? = null
@@ -304,6 +314,8 @@ class YulemdoInputMethodService : InputMethodService() {
                 }
                 return
             }
+            // Matnsiz fayl havolasi (content://...) tarixga matn bo'lib tushmasin
+            if (uri != null && item.text == null && uri.scheme == "content") return
             val t = item.coerceToText(this)?.toString() ?: return
             ClipStorage.addRecent(this, t)
             if (::clipPanel.isInitialized && clipPanel.visibility == View.VISIBLE) clipPanel.refresh()
@@ -654,6 +666,9 @@ class YulemdoInputMethodService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // Ruxsat keyin berilgan bo'lishi mumkin: kuzatuvni yoqamiz va o'tkazib yuborilganlarni olamiz
+        syncShotWatch()
+        checkNewScreenshot()
         editorInfo = info
         syncShotWatch()   // ruxsat endi berilgan / sozlama o'zgargan bo'lishi mumkin
         if (::root.isInitialized && builtNight != KeyboardView.isNight(this)) rebuildInput()
@@ -1041,6 +1056,9 @@ class YulemdoInputMethodService : InputMethodService() {
     }
 
     private fun showClipboard() {
+        askMediaOnce()
+        syncShotWatch()
+        checkNewScreenshot()
         captureClip()
         hideStrip()
         sectionsPanel.visibility = View.GONE
