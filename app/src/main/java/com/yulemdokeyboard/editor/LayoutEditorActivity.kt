@@ -197,6 +197,9 @@ class LayoutEditorActivity : AppCompatActivity() {
 
         // ===== Yuqori panel: menyu (☰) · sarlavha + holat · yo'riqnoma · rejim =====
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // Orqaga: tizim "orqaga" tugmasi bilan bir xil ishlaydi (menyu ochiq bo'lsa yopadi, saqlanmagan o'zgarish bo'lsa so'raydi)
+        bar.addView(iconButton(EdIcon.Type.BACK) { onBackPressedDispatcher.onBackPressed() },
+            LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(6) })
         bar.addView(iconButton(EdIcon.Type.MENU) { openDrawer() }, LinearLayout.LayoutParams(dp(40), dp(40)))
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
         titles.addView(TextView(this).apply {
