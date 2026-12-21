@@ -333,7 +333,7 @@ class KeyboardView @JvmOverloads constructor(
         fillPaint.color = when {
             isShiftActive -> accentColor
             isPressed -> pressedFillColor
-            key == releasedKey -> android.animation.ArgbEvaluator()
+            key == releasedKey -> argbEval
                 .evaluate(releaseProgress, pressedFillColor, baseFill) as Int
             else -> baseFill
         }
@@ -538,6 +538,7 @@ class KeyboardView @JvmOverloads constructor(
     // ===== Bosilgan harf ustida kichik pop-up (preview) =====
     private val previewW = (54f * dp).toInt()
     private val previewH = (64f * dp).toInt()
+    private val argbEval = android.animation.ArgbEvaluator()
     private val previewHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var previewKey: KeyData? = null
     // Globus uzoq bosilganda ochiladigan til menyusi uchun: barmoq ko'tarilmasdan surib tanlash
@@ -585,11 +586,19 @@ class KeyboardView @JvmOverloads constructor(
     }
 
     private fun putInHost(host: android.widget.FrameLayout, v: View, x: Int, y: Int, w: Int, h: Int) {
-        val lp = (v.layoutParams as? android.widget.FrameLayout.LayoutParams)
-            ?: android.widget.FrameLayout.LayoutParams(w, h)
-        lp.width = w; lp.height = h; lp.leftMargin = x; lp.topMargin = y
-        lp.gravity = Gravity.TOP or Gravity.START
-        if (v.parent == null) host.addView(v, lp) else v.layoutParams = lp
+        // Joy translation bilan beriladi: har tugmada butun klaviatura oynasi qayta o'lchanmaydi (qotishning sababi shu edi)
+        val lp = v.layoutParams as? android.widget.FrameLayout.LayoutParams
+        if (lp == null || v.parent == null) {
+            val n = android.widget.FrameLayout.LayoutParams(w, h)
+            n.gravity = Gravity.TOP or Gravity.START
+            if (v.parent == null) host.addView(v, n) else v.layoutParams = n
+        } else if (lp.width != w || lp.height != h || lp.leftMargin != 0 || lp.topMargin != 0) {
+            lp.width = w; lp.height = h; lp.leftMargin = 0; lp.topMargin = 0
+            lp.gravity = Gravity.TOP or Gravity.START
+            v.layoutParams = lp
+        }
+        v.translationX = x.toFloat()
+        v.translationY = y.toFloat()
     }
 
     private fun dismissHint() {
@@ -703,7 +712,7 @@ class KeyboardView @JvmOverloads constructor(
             if (!backspaceHeld || k.code != SpecialCodes.BACKSPACE) return
             onKeyPressed?.invoke(k)
             repeatCount++
-            repeatHandler.postDelayed(this, when { repeatCount > 25 -> 12L; repeatCount > 8 -> 20L; else -> 40L })
+            repeatHandler.postDelayed(this, when { repeatCount > 30 -> 18L; repeatCount > 12 -> 26L; else -> 40L })
         }
     }
 
@@ -730,7 +739,7 @@ class KeyboardView @JvmOverloads constructor(
             hidePreview()
             onKeyPressed?.invoke(k)
             repeatCount++
-            repeatHandler.postDelayed(this, when { repeatCount > 30 -> 18L; repeatCount > 10 -> 28L; else -> 42L })
+            repeatHandler.postDelayed(this, when { repeatCount > 30 -> 20L; repeatCount > 10 -> 30L; else -> 45L })
         }
     }
 
@@ -820,7 +829,15 @@ class KeyboardView @JvmOverloads constructor(
                 val pi = event.findPointerIndex(activePointerId)
                 if (pi < 0) return true
                 if (langMenuActive) { langMenuMove?.invoke(event.rawX, event.rawY); return true }
-                val key = findKeyAt(event.getX(pi), event.getY(pi))
+                var key = findKeyAt(event.getX(pi), event.getY(pi))
+                // Bosib turganda barmoq biroz siljisa ham tugma almashmasin (takrorlash uzilmasin)
+                val held = pressedKey
+                if (held != null && key != held) {
+                    val hr = keyRects[held]
+                    val slop = 8f * dp
+                    if (hr != null && event.getX(pi) >= hr.left - slop && event.getX(pi) <= hr.right + slop &&
+                        event.getY(pi) >= hr.top - slop && event.getY(pi) <= hr.bottom + slop) key = held
+                }
                 if (key != pressedKey) {
                     stopRepeat()
                     longPressConsumed = false

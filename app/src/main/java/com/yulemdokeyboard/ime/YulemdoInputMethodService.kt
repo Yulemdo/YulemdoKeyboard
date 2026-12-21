@@ -131,6 +131,7 @@ class YulemdoInputMethodService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        main.removeCallbacks(refreshRunnable)
         dismissPopups()
         super.onFinishInputView(finishingInput)
     }
@@ -748,8 +749,7 @@ class YulemdoInputMethodService : InputMethodService() {
         when (key.code) {
             SpecialCodes.BACKSPACE -> {
                 if (searchQuery.isNotEmpty()) {
-                    val cp = Character.codePointBefore(searchQuery, searchQuery.length)
-                    searchQuery.setLength(searchQuery.length - Character.charCount(cp))
+                    searchQuery.setLength(clusterStart(searchQuery))
                     emojiPanel.setQuery(searchQuery.toString())
                 }
                 return true
@@ -867,7 +867,16 @@ class YulemdoInputMethodService : InputMethodService() {
         hideStrip()
     }
 
+    // Tavsiyalar yangilanishi ilova bilan sinxron o'qishlarni talab qiladi (3-4 ta). Tez yozish / bosib turishda har
+    // tugmada emas, tugmalar tinganda bir marta bajariladi - shunda klaviatura qotmaydi.
+    private val refreshRunnable = Runnable { doRefreshSuggestions() }
+
     private fun refreshSuggestions() {
+        main.removeCallbacks(refreshRunnable)
+        main.postDelayed(refreshRunnable, 70L)
+    }
+
+    private fun doRefreshSuggestions() {
         if (!::strip.isInitialized || !::keyboardView.isInitialized || keyboardView.visibility != View.VISIBLE) return
         val word = if (dictActive()) currentWord() else ""
         if (word.isEmpty()) { dismissedStart = -1; hideStrip(); return }
@@ -941,34 +950,74 @@ class YulemdoInputMethodService : InputMethodService() {
     }
 
     // ===== Yozish =====
+    private var lastDelTime = 0L
+
+    /**
+     * Bitta bosish: kursor oldidagi "grafema"ni (emoji + ZWJ, bayroq, teri rangi, tagiga chizilgan belgilar) butunlay o'chiradi.
+     * Tez ketma-ket chaqirilsa (bosib turilgan) - o'qishsiz, to'g'ridan-to'g'ri DEL tugmasi yuboriladi: ilova bilan
+     * sinxron aloqa bo'lmagani uchun hech narsa qotmaydi.
+     */
     private fun deleteBackward() {
         val ic = currentInputConnection ?: return
+        val now = SystemClock.uptimeMillis()
+        val rapid = now - lastDelTime < 150L
+        lastDelTime = now
+        if (rapid && fontStyle == null) { sendDel(ic, now); return }
         val selected = ic.getSelectedText(0)
-        if (!selected.isNullOrEmpty()) {
-            ic.commitText("", 1)
-        } else if (deleteWithMarks(ic)) {
-            // shriftli harf (asosiy belgi + birlashtiruvchi belgilar) bittada o'chirildi
-        } else if (Build.VERSION.SDK_INT >= 24) {
-            ic.deleteSurroundingTextInCodePoints(1, 0)
-        } else {
-            ic.deleteSurroundingText(1, 0)
-        }
+        if (!selected.isNullOrEmpty()) { ic.commitText("", 1); return }
+        val before = ic.getTextBeforeCursor(64, 0)
+        if (before.isNullOrEmpty()) { sendDel(ic, now); return }
+        ic.deleteSurroundingText(before.length - clusterStart(before), 0)
     }
 
-    /** Kursor oldida birlashtiruvchi belgilar (ö = o + ̈, tagiga chizilgan harf va h.k.) bo'lsa, harfni belgilari bilan birga o'chiradi. */
-    private fun deleteWithMarks(ic: android.view.inputmethod.InputConnection): Boolean {
-        val before = ic.getTextBeforeCursor(10, 0) ?: return false
-        var i = before.length
+    private fun sendDel(ic: android.view.inputmethod.InputConnection, now: Long) {
+        val f = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+        val vk = android.view.KeyCharacterMap.VIRTUAL_KEYBOARD
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0, 0, vk, 0, f))
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0, 0, vk, 0, f))
+    }
+
+    private fun isExtender(cp: Int): Boolean {
+        if (cp == 0x200D || cp == 0xFE0F || cp == 0xFE0E || cp == 0x20E3) return true
+        if (cp in 0x1F3FB..0x1F3FF || cp in 0xE0020..0xE007F) return true
+        val t = Character.getType(cp)
+        return t == Character.NON_SPACING_MARK.toInt() || t == Character.COMBINING_SPACING_MARK.toInt() ||
+            t == Character.ENCLOSING_MARK.toInt()
+    }
+
+    private fun isRegional(cp: Int) = cp in 0x1F1E6..0x1F1FF
+
+    /** end dan oldingi bitta "asosiy belgi + unga yopishgan belgilar" boshlanish indeksi. */
+    private fun baseStart(s: CharSequence, end: Int): Int {
+        var i = end
         while (i > 0) {
-            val cp = Character.codePointBefore(before, i)
-            val t = Character.getType(cp)
-            if (t == Character.NON_SPACING_MARK.toInt() || t == Character.COMBINING_SPACING_MARK.toInt() ||
-                t == Character.ENCLOSING_MARK.toInt()) i -= Character.charCount(cp) else break
+            val cp = Character.codePointBefore(s, i)
+            if (isExtender(cp)) i -= Character.charCount(cp) else break
         }
-        if (i <= 0 || i == before.length) return false
-        i -= Character.charCount(Character.codePointBefore(before, i))
-        ic.deleteSurroundingText(before.length - i, 0)
-        return true
+        if (i <= 0) return 0
+        val cp = Character.codePointBefore(s, i)
+        i -= Character.charCount(cp)
+        if (isRegional(cp)) {   // bayroq = ikkita mintaqa belgisi
+            var n = 1
+            var k = i
+            while (k > 0) {
+                val c = Character.codePointBefore(s, k)
+                if (isRegional(c)) { n++; k -= 2 } else break
+            }
+            if (n % 2 == 0 && i >= 2) i -= 2
+        }
+        return i
+    }
+
+    /** Matn oxiridagi oxirgi grafema (ZWJ bilan bog'langan emoji ketma-ketligi ham) qayerdan boshlanishini qaytaradi. */
+    private fun clusterStart(s: CharSequence): Int {
+        var i = baseStart(s, s.length)
+        while (i > 0 && s[i - 1] == '\u200D') {
+            val j = i - 1
+            if (j <= 0) return 0
+            i = baseStart(s, j)
+        }
+        return i
     }
 
     // sh->ş, ch->ç, oʻ/o'->ö, gʻ/g'->ğ. Faqat uz tilida, harflar ketma-ket yozilganda ishlaydi.
