@@ -37,7 +37,7 @@ class EditorGridView @JvmOverloads constructor(
     var onHistoryChanged: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
-    private val cellHeightPx = 42f * density
+    private val cellHeightPx = 46f * density
 
     private val gridPaint = Paint().apply {
         color = Ui.GRID_LINE

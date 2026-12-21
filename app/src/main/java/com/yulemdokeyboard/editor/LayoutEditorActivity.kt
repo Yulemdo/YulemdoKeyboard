@@ -1,6 +1,10 @@
 package com.yulemdokeyboard.editor
 
 import android.content.ClipData
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -39,19 +43,23 @@ import com.yulemdokeyboard.model.blankLayout
 class LayoutEditorActivity : AppCompatActivity() {
 
     private lateinit var gridView: EditorGridView
-    private lateinit var btnUndo: Button
-    private lateinit var btnRedo: Button
+    private lateinit var btnUndo: View
+    private lateinit var btnRedo: View
+    private lateinit var btnSave: Button
     private lateinit var langBar: LinearLayout
     private lateinit var palette: LinearLayout
+    private lateinit var palTabs: LinearLayout
+    private lateinit var titleSub: TextView
+    private lateinit var gridInfo: TextView
 
     private var curLang = Languages.UZ
     private var baseSig = ""
     private var symDeleteMode = false
     private var curPage = 0            // 0 - harflar (tanlangan til), 1 - Belgilar 1, 2 - Belgilar 2
+    private var palTab = 0             // palitradagi tanlangan bo'lim
     private lateinit var pageBar: LinearLayout
     private lateinit var paletteScroll: ScrollView
     private lateinit var enabledSwitch: SwitchCompat
-    private lateinit var sizeBar: LinearLayout
     private lateinit var rowsLabel: TextView
     private lateinit var colsLabel: TextView
 
@@ -106,6 +114,56 @@ class LayoutEditorActivity : AppCompatActivity() {
         return out
     }
 
+    private fun label(t: String) = TextView(this).apply {
+        text = t.uppercase()
+        setTextColor(Ui.TEXT_SECONDARY)
+        textSize = 11f
+        typeface = Typeface.DEFAULT_BOLD
+        letterSpacing = 0.1f
+    }
+
+    private fun iconButton(type: EdIcon.Type, onClick: () -> Unit): EdIcon = EdIcon(this, type).apply {
+        background = Ui.glass(this@LayoutEditorActivity, 14)
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun showHelp() {
+        val lines = listOf(
+            tr("1. Palitradagi tugmaga bossangiz, u birinçi böş katakka qöşiladi.",
+                "1. Нажмите на клавишу в палитре — она добавится в первую свободную клетку.",
+                "1. Tap a key in the palette to add it to the first free cell.",
+                "1. Palitradaǵí túymeni bassańíz, ol birinshi bos katekke qosíladí."),
+            tr("2. Palitradagi tugmani bosib turib, kerakli katakka sudrab taşlang.",
+                "2. Удерживайте клавишу в палитре и перетащите в нужную клетку.",
+                "2. Hold a palette key and drag it to the cell you want.",
+                "2. Palitradaǵí túymeni uslap, kerekli katekke sürip taslań."),
+            tr("3. Tördagi tugmani bosib turib sudrasangiz, boşqa katakka köçadi.",
+                "3. Удерживайте клавишу в сетке и перетащите — она переместится.",
+                "3. Hold a key on the grid and drag it to move it.",
+                "3. Torda túymeni uslap sürseńiz, basqa katekke kóshedi."),
+            tr("4. Tördagi tugmaga bir marta bossangiz, u öçadi. «Ortga» tugmasi uni qaytaradi.",
+                "4. Нажатие на клавишу в сетке удаляет её. Кнопка «Назад» вернёт её.",
+                "4. Tap a key on the grid to remove it. Undo brings it back.",
+                "4. Tordaǵí túymeni bassańíz óshedi. «Artqa» túymesi qaytaradí.")
+        )
+        AlertDialog.Builder(this)
+            .setTitle(tr("Yöriqnoma", "Справка", "How to use", "Qollanba"))
+            .setMessage(lines.joinToString("\n\n"))
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    /** Status satri: joriy til/sahifa + saqlanganlik holati; tugma soni; "Saqlaş" tugmasi faolligi. */
+    private fun refreshStatus() {
+        if (!::titleSub.isInitialized || !::gridView.isInitialized) return
+        val dirty = isDirty()
+        titleSub.text = currentTitle() + "  ·  " + (if (dirty) "● " + tr("Saqlanmagan", "Не сохранено", "Unsaved", "Saqlanbaǵan")
+        else "✓ " + tr("Saqlangan", "Сохранено", "Saved", "Saqlanǵan"))
+        gridInfo.text = "${gridView.exportKeys().size} " + tr("tugma", "клавиш", "keys", "túyme") + "  ·  ${gridView.rows}×${gridView.cols}"
+        if (::btnSave.isInitialized) btnSave.alpha = if (dirty) 1f else 0.55f
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ui.applyTheme(this)
@@ -114,72 +172,68 @@ class LayoutEditorActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = Ui.appBackground(this@LayoutEditorActivity)
-            setPadding(dp(10), dp(20), dp(10), dp(10))
+            setPadding(dp(12), dp(16), dp(12), dp(10))
         }
 
-        // Til tanlash paneli
+        // ===== Yuqori panel: orqaga · sarlavha + holat · yo'riqnoma · rejim =====
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(iconButton(EdIcon.Type.BACK) { confirmLeave { finish() } }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+        titles.addView(TextView(this).apply {
+            text = AppStrings.pack(AppStrings.getLang(this@LayoutEditorActivity)).editorBtn
+            setTextColor(Ui.TEXT_PRIMARY)
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+        })
+        titleSub = TextView(this).apply {
+            setTextColor(Ui.TEXT_SECONDARY)
+            textSize = 12f
+            maxLines = 1
+        }
+        titles.addView(titleSub)
+        bar.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(iconButton(EdIcon.Type.HELP) { showHelp() }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(6) })
+        bar.addView(Ui.themeToggle(this), LinearLayout.LayoutParams(dp(40), dp(40)))
+        root.addView(bar, LinearLayout.LayoutParams(-1, dp(48)))
+
+        // ===== Til tanlash =====
         langBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val langScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(langBar)
         }
-        // Yuqori qator: chiqish tugmasi + til tugmalari
-        val topRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val btnClose = TextView(this).apply {
-            text = "✕"
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setTextColor(Ui.TEXT_PRIMARY)
-            typeface = Typeface.DEFAULT_BOLD
-            background = Ui.glass(this@LayoutEditorActivity, 16)
-            setOnClickListener { confirmLeave { finish() } }
+        root.addView(langScroll, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(10) })
+
+        // ===== Sahifa: segmentli tanlagich (harflar / belgilar 1 / belgilar 2) =====
+        pageBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = Ui.glass(this@LayoutEditorActivity, 14)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
         }
-        topRow.addView(btnClose, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(8) })
-        topRow.addView(langScroll, LinearLayout.LayoutParams(0, dp(38), 1f))
-        topRow.addView(Ui.themeToggle(this), LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(8) })
-        root.addView(topRow, LinearLayout.LayoutParams(-1, dp(38)))
+        root.addView(pageBar, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
 
-        // Sahifa tanlash: harflar / belgilar 1 / belgilar 2
-        pageBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        root.addView(pageBar, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(6) })
-
-        // Qisqa yo'riqnoma
-        root.addView(TextView(this).apply {
-            text = tr(
-                "Tugmaga bossangiz öçadi · bosib turib sürang (palitraga yoki boşqa tugma ustiga taşlasangiz öçadi) · palitradagi tugmaga bossangiz böş katakka qöşiladi",
-                "Нажатие на клавишу удаляет её · удерживайте и перетащите · нажатие на палитру добавляет в свободную клетку",
-                "Tap a key to remove it · hold and drag to move · tap a palette key to add it to the first free cell",
-                "Túymeni bassańíz óshedi · uslap sürkeń · palitradaǵí túymeni bassańíz bos katekke qosíladí"
-            )
-            setTextColor(Ui.TEXT_SECONDARY)
-            textSize = 11f
-            setPadding(dp(2), dp(8), dp(2), dp(6))
-        })
-
-        // Qator / ustun soni
-        sizeBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // ===== Sozlamalar (yig'iladigan): qator/ustun soni va tilni klaviaturada yoqish =====
         rowsLabel = TextView(this)
         colsLabel = TextView(this)
         fun stepBtn(t: String, onClick: () -> Unit) = TextView(this).apply {
-            text = t; textSize = 16f; gravity = Gravity.CENTER
+            text = t; textSize = 18f; gravity = Gravity.CENTER
             setTextColor(Ui.TEXT_PRIMARY); typeface = Typeface.DEFAULT_BOLD
-            background = Ui.glass(this@LayoutEditorActivity, 8)
+            background = Ui.glass(this@LayoutEditorActivity, 10)
             setOnClickListener { onClick() }
         }
-        fun group(label: TextView, minus: () -> Unit, plus: () -> Unit) {
-            label.setTextColor(Ui.TEXT_SECONDARY); label.textSize = 12f
-            label.setPadding(0, 0, dp(6), 0)
-            sizeBar.addView(label)
-            sizeBar.addView(stepBtn("−", minus), LinearLayout.LayoutParams(dp(30), dp(28)).apply { marginEnd = dp(4) })
-            sizeBar.addView(stepBtn("+", plus), LinearLayout.LayoutParams(dp(30), dp(28)).apply { marginEnd = dp(16) })
+        fun stepper(title: String, value: TextView, minus: () -> Unit, plus: () -> Unit): View {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            r.addView(TextView(this).apply { text = title; setTextColor(Ui.TEXT_PRIMARY); textSize = 14f },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            r.addView(stepBtn("−", minus), LinearLayout.LayoutParams(dp(38), dp(36)))
+            value.apply { gravity = Gravity.CENTER; setTextColor(Ui.TEXT_PRIMARY); textSize = 15f; typeface = Typeface.DEFAULT_BOLD }
+            r.addView(value, LinearLayout.LayoutParams(dp(46), ViewGroup.LayoutParams.WRAP_CONTENT))
+            r.addView(stepBtn("+", plus), LinearLayout.LayoutParams(dp(38), dp(36)))
+            return r
         }
-        group(rowsLabel, { resize(-1, 0) }, { resize(1, 0) })
-        group(colsLabel, { resize(0, -1) }, { resize(0, 1) })
-        root.addView(sizeBar, LinearLayout.LayoutParams(-1, dp(32)))
-
-        // Shu til klaviaturada (globus tugmasida) yoqilganmi
         enabledSwitch = SwitchCompat(this).apply {
-            textSize = 13f
+            textSize = 14f
             setTextColor(Ui.TEXT_PRIMARY)
             thumbTintList = ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
@@ -190,13 +244,67 @@ class LayoutEditorActivity : AppCompatActivity() {
                 intArrayOf(Ui.withAlpha(Ui.ACCENT, 0x66), Ui.RIM)
             )
         }
-        root.addView(enabledSwitch, LinearLayout.LayoutParams(-1, dp(34)))
+        val settingsBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.glass(this@LayoutEditorActivity, 12)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            visibility = View.GONE
+        }
+        settingsBody.addView(stepper(tr("Qatorlar", "Строки", "Rows", "Qatarlar"), rowsLabel, { resize(-1, 0) }, { resize(1, 0) }),
+            LinearLayout.LayoutParams(-1, dp(40)))
+        settingsBody.addView(stepper(tr("Ustunlar", "Столбцы", "Columns", "Ustínlar"), colsLabel, { resize(0, -1) }, { resize(0, 1) }),
+            LinearLayout.LayoutParams(-1, dp(40)))
+        settingsBody.addView(enabledSwitch, LinearLayout.LayoutParams(-1, dp(44)))
 
-        // Ixcham to'r
+        val chevron = TextView(this).apply {
+            text = "▾"; textSize = 14f; setTextColor(Ui.TEXT_SECONDARY); gravity = Gravity.CENTER
+        }
+        val settingsHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.glass(this@LayoutEditorActivity, 12)
+            setPadding(dp(14), 0, dp(14), 0)
+            isClickable = true
+            setOnClickListener {
+                val open = settingsBody.visibility != View.VISIBLE
+                settingsBody.visibility = if (open) View.VISIBLE else View.GONE
+                chevron.text = if (open) "▴" else "▾"
+            }
+        }
+        settingsHeader.addView(TextView(this).apply {
+            text = tr("Sozlamalar", "Параметры", "Settings", "Sazlawlar")
+            setTextColor(Ui.TEXT_PRIMARY); textSize = 14f
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        settingsHeader.addView(TextView(this).apply {
+            text = tr("qator · ustun · globus", "строки · столбцы · глобус", "rows · columns · globe", "qatar · ustín · globus")
+            setTextColor(Ui.TEXT_SECONDARY); textSize = 11f
+            setPadding(0, 0, dp(10), 0)
+        })
+        settingsHeader.addView(chevron)
+        root.addView(settingsHeader, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+        root.addView(settingsBody, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+
+        // ===== Joylashuv (to'r) =====
+        val gridHead = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        gridHead.addView(label(tr("Joylaşuv", "Раскладка", "Layout", "Jaylasíw")),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        gridInfo = TextView(this).apply { setTextColor(Ui.TEXT_SECONDARY); textSize = 11f }
+        gridHead.addView(gridInfo)
+        root.addView(gridHead, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12); bottomMargin = dp(4) })
+
         gridView = EditorGridView(this).apply { background = Ui.glass(this@LayoutEditorActivity, 12) }
         root.addView(gridView, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // Palitra (scroll)
+        // ===== Palitra: bo'limlar (tab) + tanlangan bo'lim tugmalari =====
+        root.addView(label(tr("Tugmalar palitrasi", "Палитра клавиш", "Key palette", "Túymeler palitrasí")),
+            LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        palTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val palTabScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(palTabs)
+        }
+        root.addView(palTabScroll, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(6) })
+
         palette = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         paletteScroll = ScrollView(this).apply {
             addView(palette)
@@ -204,25 +312,23 @@ class LayoutEditorActivity : AppCompatActivity() {
         }
         root.addView(paletteScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(6) })
 
-        // Pastki tugmalar (ixcham)
-        val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        fun bar(label: String, fire: Boolean = false): Button =
+        // ===== Pastki harakatlar paneli: ortga / oldinga · standart · saqlash =====
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        btnUndo = iconButton(EdIcon.Type.UNDO) { gridView.undo(); updateUndoRedoState() }
+        btnRedo = iconButton(EdIcon.Type.REDO) { gridView.redo(); updateUndoRedoState() }
+        actions.addView(btnUndo, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(6) })
+        actions.addView(btnRedo, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(10) })
+        fun action(label: String, fire: Boolean, w: Float): Button =
             Ui.button(this, label, fire).also {
                 it.minHeight = 0
                 it.minimumHeight = 0
                 it.setPadding(0, 0, 0, 0)
-                it.textSize = 13f
-                bottom.addView(it, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                    marginStart = dp(3); marginEnd = dp(3)
-                })
+                it.textSize = 14f
+                actions.addView(it, LinearLayout.LayoutParams(0, dp(46), w).apply { marginStart = dp(3); marginEnd = dp(3) })
             }
-        btnUndo = bar("↶ " + tr("Ortga", "Назад", "Undo", "Artqa"))
-        btnRedo = bar("↷ " + tr("Oldinga", "Вперёд", "Redo", "Aldína"))
-        val btnReset = bar(tr("Standart", "Сброс", "Reset", "Standart"))
-        val btnSave = bar(tr("Saqlaş", "Сохранить", "Save", "Saqlaw"), fire = true)
-        root.addView(bottom, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(8)
-        })
+        val btnReset = action(tr("Standart", "Сброс", "Reset", "Standart"), false, 1f)
+        btnSave = action(tr("Saqlaş", "Сохранить", "Save", "Saqlaw"), true, 1.4f)
+        root.addView(actions, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
 
         setContentView(root)
 
@@ -232,8 +338,6 @@ class LayoutEditorActivity : AppCompatActivity() {
         })
 
         gridView.onHistoryChanged = { updateUndoRedoState() }
-        btnUndo.setOnClickListener { gridView.undo(); updateUndoRedoState() }
-        btnRedo.setOnClickListener { gridView.redo(); updateUndoRedoState() }
 
         btnReset.setOnClickListener {
             val def = if (curPage == 0) LayoutStorage.defaultLayoutFor(curLang) else LayoutStorage.defaultSymbolsLayout(curPage)
@@ -359,8 +463,9 @@ class LayoutEditorActivity : AppCompatActivity() {
     }
 
     private fun updateSizeLabels() {
-        rowsLabel.text = tr("Qator ", "Строк ", "Rows ", "Qatar ") + gridView.rows
-        colsLabel.text = tr("Ustun ", "Столбцов ", "Cols ", "Ustín ") + gridView.cols
+        rowsLabel.text = "${gridView.rows}"
+        colsLabel.text = "${gridView.cols}"
+        refreshStatus()
     }
 
     private fun loadLanguage(lang: String) = loadTarget(lang, 0)
@@ -368,6 +473,7 @@ class LayoutEditorActivity : AppCompatActivity() {
     private fun loadTarget(lang: String, page: Int) {
         curLang = lang
         curPage = page
+        palTab = 0
         val layout = if (page == 0) LayoutStorage.getLayoutFor(this, lang)
                      else LayoutStorage.getSymbolsLayout(this, page)
         gridView.setGrid(layout.rows, layout.cols)
@@ -396,18 +502,22 @@ class LayoutEditorActivity : AppCompatActivity() {
         for (p in 0..2) {
             val sel = p == curPage
             pageBar.addView(TextView(this).apply {
-                text = pageName(p)
+                val custom = p != 0 && LayoutStorage.hasCustomSymbols(this@LayoutEditorActivity, p)
+                text = pageName(p) + if (custom) " •" else ""
                 textSize = 13f
                 gravity = Gravity.CENTER
-                setTextColor(if (sel) Ui.ACCENT else Ui.TEXT_PRIMARY)
+                maxLines = 1
+                setTextColor(if (sel) Ui.BG else Ui.TEXT_PRIMARY)
                 typeface = if (sel) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                background = Ui.glass(this@LayoutEditorActivity, 14, accent = sel)
-                val custom = p != 0 && LayoutStorage.hasCustomSymbols(this@LayoutEditorActivity, p)
-                if (custom) text = "${pageName(p)} •"
+                background = if (sel) GradientDrawable().apply {
+                    cornerRadius = dp(11).toFloat()
+                    setColor(Ui.ACCENT)
+                } else null
+                isClickable = true
                 setOnClickListener {
                     if (p != curPage) confirmLeave { loadTarget(curLang, p) }
                 }
-            }, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(3); marginEnd = dp(3) })
+            }, LinearLayout.LayoutParams(0, -1, 1f))
         }
     }
 
@@ -454,6 +564,7 @@ class LayoutEditorActivity : AppCompatActivity() {
         baseSig = fullSig()
         renderLangBar()
         renderPageBar()
+        refreshStatus()
         toast(tr("Saqlandi! Klaviatura endi şu joylaşuvdan foydalanadi.", "Сохранено! Раскладка применена.",
             "Saved! The keyboard now uses this layout.", "Saqlandí! Endi klaviaturada usí jaylasíw isleydi."))
         return true
@@ -512,51 +623,75 @@ class LayoutEditorActivity : AppCompatActivity() {
 
     private fun renderPaletteInner() {
         palette.removeAllViews()
-        val chip = dp(40)
+        palTabs.removeAllViews()
+        val chip = dp(44)
         val m = dp(2)
-        val avail = resources.displayMetrics.widthPixels - dp(20)
+        val avail = resources.displayMetrics.widthPixels - dp(24)
         val colCount = (avail / (chip + 2 * m)).coerceAtLeast(4)
-
-        renderMySymbols(chip, m, colCount)
 
         val secs = when {
             curPage != 0 -> sectionsForSymbols()
             Languages.isBuiltin(curLang) -> sectionsFor(curLang)
             else -> sectionsForCustom()
         }
-        secs.forEach { (title, codes) ->
-            palette.addView(sectionTitle(title))
-            val grid = GridLayout(this).apply { columnCount = colCount }
-            codes.forEach { code ->
-                val name = editorName(keyFromCode(code))
-                val tv = TextView(this).apply {
-                    text = name
-                    setTextColor(Ui.TEXT_PRIMARY)
-                    background = Ui.glass(this@LayoutEditorActivity, 10)
-                    gravity = Gravity.CENTER
-                    maxLines = 1
-                    includeFontPadding = false
-                    textSize = if (name.length > 2) 9f else 14f
-                    // tap: birinchi bo'sh katakka qo'shadi
-                    setOnClickListener {
-                        if (!gridView.addKey(keyFromCode(code))) {
-                            toast(tr("Joy qolmadi", "Сетка заполнена", "Grid is full", "Tor tolǵan"))
-                        }
-                        updateUndoRedoState()
-                    }
-                    // uzoq bosish: sudrab tashlash
-                    setOnLongClickListener { v ->
-                        v.startDragAndDrop(ClipData.newPlainText("key", code), View.DragShadowBuilder(v), null, 0)
-                        true
-                    }
+        val myTitle = tr("Mening belgilarim", "Мои символы", "My symbols", "Meniń belgilerim")
+        val titles = secs.map { it.first } + myTitle
+        if (palTab !in titles.indices) palTab = 0
+
+        // Bo'limlar (tab) qatori
+        titles.forEachIndexed { i, t ->
+            val sel = i == palTab
+            palTabs.addView(TextView(this).apply {
+                text = t
+                textSize = 13f
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setPadding(dp(14), 0, dp(14), 0)
+                setTextColor(if (sel) Ui.BG else Ui.TEXT_PRIMARY)
+                typeface = if (sel) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                background = if (sel) GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    setColor(Ui.ACCENT)
+                } else Ui.glass(this@LayoutEditorActivity, 16)
+                setOnClickListener {
+                    if (palTab != i) { palTab = i; symDeleteMode = false; renderPalette(); paletteScroll.scrollTo(0, 0) }
                 }
-                grid.addView(tv, GridLayout.LayoutParams().apply {
-                    width = chip; height = chip
-                    setMargins(m, m, m, m)
-                })
-            }
-            palette.addView(grid)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, -1).apply { marginEnd = dp(6) })
         }
+
+        if (palTab == secs.size) { renderMySymbols(chip, m, colCount); return }
+
+        val codes = secs[palTab].second
+        val grid = GridLayout(this).apply { columnCount = colCount }
+        codes.forEach { code ->
+            val name = editorName(keyFromCode(code))
+            val tv = TextView(this).apply {
+                text = name
+                setTextColor(Ui.TEXT_PRIMARY)
+                background = Ui.glass(this@LayoutEditorActivity, 10)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                includeFontPadding = false
+                textSize = if (name.length > 2) 10f else 15f
+                // tap: birinchi bo'sh katakka qo'shadi
+                setOnClickListener {
+                    if (!gridView.addKey(keyFromCode(code))) {
+                        toast(tr("Joy qolmadi", "Сетка заполнена", "Grid is full", "Tor tolǵan"))
+                    }
+                    updateUndoRedoState()
+                }
+                // uzoq bosish: sudrab tashlash
+                setOnLongClickListener { v ->
+                    v.startDragAndDrop(ClipData.newPlainText("key", code), View.DragShadowBuilder(v), null, 0)
+                    true
+                }
+            }
+            grid.addView(tv, GridLayout.LayoutParams().apply {
+                width = chip; height = chip
+                setMargins(m, m, m, m)
+            })
+        }
+        palette.addView(grid)
     }
 
     private fun sectionTitle(t: String) = TextView(this).apply {
@@ -703,11 +838,61 @@ class LayoutEditorActivity : AppCompatActivity() {
 
     private fun updateUndoRedoState() {
         if (!::btnUndo.isInitialized) return
-        btnUndo.alpha = if (gridView.canUndo()) 1f else 0.4f
+        btnUndo.alpha = if (gridView.canUndo()) 1f else 0.35f
         btnUndo.isEnabled = gridView.canUndo()
-        btnRedo.alpha = if (gridView.canRedo()) 1f else 0.4f
+        btnRedo.alpha = if (gridView.canRedo()) 1f else 0.35f
         btnRedo.isEnabled = gridView.canRedo()
+        refreshStatus()
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+}
+
+
+/** Muharrir uchun chiziqli ikonkalar: orqaga, ortga (undo), oldinga (redo), yo'riqnoma. */
+private class EdIcon(context: Context, val type: Type) : View(context) {
+    enum class Type { BACK, UNDO, REDO, HELP }
+
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        strokeWidth = 2.1f
+    }
+    private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+        textSize = 13f
+    }
+
+    override fun onDraw(c: Canvas) {
+        val side = minOf(width, height).toFloat()
+        if (side <= 0f) return
+        val s = side * 0.56f
+        c.save()
+        c.translate((width - s) / 2f, (height - s) / 2f)
+        c.scale(s / 24f, s / 24f)
+        stroke.color = Ui.TEXT_PRIMARY
+        txt.color = Ui.TEXT_PRIMARY
+        when (type) {
+            Type.BACK -> {
+                c.drawLine(4.5f, 12f, 19.5f, 12f, stroke)
+                c.drawPath(Path().apply { moveTo(11f, 5.5f); lineTo(4.5f, 12f); lineTo(11f, 18.5f) }, stroke)
+            }
+            Type.UNDO, Type.REDO -> {
+                if (type == Type.REDO) c.scale(-1f, 1f, 12f, 12f)
+                c.drawPath(Path().apply {
+                    moveTo(4.5f, 11f); lineTo(14f, 11f)
+                    cubicTo(19.5f, 11f, 19.5f, 19.5f, 14f, 19.5f)
+                    lineTo(8f, 19.5f)
+                }, stroke)
+                c.drawPath(Path().apply { moveTo(9f, 6f); lineTo(4.5f, 11f); lineTo(9f, 16f) }, stroke)
+            }
+            Type.HELP -> {
+                c.drawCircle(12f, 12f, 9f, stroke)
+                c.drawText("?", 12f, 16.6f, txt)
+            }
+        }
+        c.restore()
+    }
 }
