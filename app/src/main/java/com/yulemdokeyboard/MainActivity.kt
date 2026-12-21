@@ -56,7 +56,13 @@ class MainActivity : AppCompatActivity() {
     // Muharrirda yangi til yaratilgan / yoqilgan bo'lishi mumkin - til bo'limini yangilaymiz
     override fun onResume() {
         super.onResume()
-        if (section == SEC_LANGS) showSection(section)
+        if (section == SEC_LANGS || section == SEC_HOME) showSection(section)
+    }
+
+    // Tizim sozlamalari / klaviatura tanlagichidan qaytganda holat (✓ / ✗) yangilanadi
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && section == SEC_HOME && bodyRef != null) showSection(section)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -169,34 +175,187 @@ class MainActivity : AppCompatActivity() {
         updateDrawerSelection()
     }
 
+    // ===== Klaviatura holati =====
+    private fun isKeyboardEnabled(): Boolean {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        return imm.enabledInputMethodList.any { it.packageName == packageName }
+    }
+
+    private fun isKeyboardSelected(): Boolean {
+        val cur = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: return false
+        return cur.startsWith("$packageName/")
+    }
+
+    /** Doira ichida ✓ (bajarilgan, to'la doira) yoki ✗ (bajarilmagan, chiziqli doira). */
+    private class StatusIcon(ctx: android.content.Context, var ok: Boolean) : View(ctx) {
+        private val dens = resources.displayMetrics.density
+        private val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        }
+        override fun onDraw(c: Canvas) {
+            val side = minOf(width, height).toFloat()
+            if (side <= 0f) return
+            val cx = width / 2f
+            val cy = height / 2f
+            val r = side / 2f - 1.5f * dens
+            val u = side / 24f
+            if (ok) {
+                fillP.color = Ui.ACCENT
+                c.drawCircle(cx, cy, r, fillP)
+                line.color = Ui.BG
+                line.strokeWidth = 2.4f * dens
+                val path = android.graphics.Path().apply {
+                    moveTo(cx - 5.2f * u, cy + 0.2f * u); lineTo(cx - 1.6f * u, cy + 3.8f * u); lineTo(cx + 5.4f * u, cy - 3.6f * u)
+                }
+                c.drawPath(path, line)
+            } else {
+                line.color = Ui.TEXT_SECONDARY
+                line.strokeWidth = 1.8f * dens
+                c.drawCircle(cx, cy, r, line)
+                line.strokeWidth = 2.2f * dens
+                c.drawLine(cx - 4.2f * u, cy - 4.2f * u, cx + 4.2f * u, cy + 4.2f * u, line)
+                c.drawLine(cx + 4.2f * u, cy - 4.2f * u, cx - 4.2f * u, cy + 4.2f * u, line)
+            }
+        }
+    }
+
     private fun buildHome(body: LinearLayout) {
         val pack = AppStrings.pack(AppStrings.getLang(this))
+        val enabled = isKeyboardEnabled()
+        val selected = enabled && isKeyboardSelected()
+        val ready = enabled && selected
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.glass(this@MainActivity, 18)
+            val p = Ui.dp(this@MainActivity, 16)
+            setPadding(p, p, p, p)
+        }
+        card.addView(TextView(this).apply {
+            text = if (ready) tr("Yulemdo klaviaturasi sozlangan", "Клавиатура Yulemdo настроена", "Yulemdo keyboard is set up", "Yulemdo klaviaturasí sazlanǵan")
+            else tr("Klaviatura holati", "Состояние клавиатуры", "Keyboard status", "Klaviatura jaǵdayí")
+            setTextColor(Ui.TEXT_PRIMARY)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, Ui.dp(this@MainActivity, 6))
+        })
+
+        fun statusRow(ok: Boolean, label: String) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            row.addView(StatusIcon(this, ok), LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)))
+            row.addView(TextView(this).apply {
+                text = label
+                setTextColor(if (ok) Ui.TEXT_PRIMARY else Ui.TEXT_SECONDARY)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                setPadding(Ui.dp(this@MainActivity, 12), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            card.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44)))
+        }
+        statusRow(enabled, tr("Klaviatura yoqilgan", "Клавиатура включена", "Keyboard is enabled", "Klaviatura qosílǵan"))
+        statusRow(selected, tr("Klaviatura tanlangan", "Клавиатура выбрана", "Keyboard is selected", "Klaviatura saylanǵan"))
+        body.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = Ui.dp(this@MainActivity, 8)
+        })
+
+        // Faqat bajarilmagan qadam uchun tugma ko'rsatiladi
         fun addBtn(label: String, fire: Boolean, onClick: () -> Unit) {
             val b = Ui.button(this, label, fire)
             b.setOnClickListener { onClick() }
             body.addView(
                 b,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 54)).apply {
-                    topMargin = Ui.dp(this@MainActivity, 12)
+                    topMargin = Ui.dp(this@MainActivity, 14)
                 }
             )
         }
-        addBtn(pack.enableBtn, true) {
+        if (!enabled) addBtn(pack.enableBtn, true) {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         }
-        addBtn(pack.switchBtn, false) {
+        if (!selected) addBtn(pack.switchBtn, enabled) {
             (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
         }
-        addBtn(pack.editorBtn, false) { openEditor() }
-        addBtn(relangLabel(), false) { openRelang() }
     }
 
     private fun openEditor() { startActivity(Intent(this, LayoutEditorActivity::class.java)) }
 
-    private fun openRelang() {
-        AppStrings.resetIntro(this)
-        startActivity(Intent(this, IntroActivity::class.java).putExtra(IntroActivity.EXTRA_RELANG, true))
-        finish()
+    // ===== Ilova tilini tanlash: intro'siz, oddiy ro'yxat =====
+    private fun showAppLanguageDialog() {
+        val dlg = android.app.Dialog(this)
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val cur = AppStrings.getLang(this) ?: AppStrings.UZ
+        val r = Ui.dp(this, 26).toFloat()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pd = Ui.dp(this@MainActivity, 18)
+            setPadding(pd, pd, pd, pd)
+            background = GradientDrawable().apply {
+                cornerRadius = r
+                setColor(Ui.BG)
+                setStroke(Ui.dp(this@MainActivity, 1), Ui.RIM)
+            }
+        }
+        box.addView(TextView(this).apply {
+            text = tr("Tilni tanlang", "Выберите язык", "Choose language", "Tildi saylań")
+            setTextColor(Ui.TEXT_PRIMARY)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(Ui.dp(this@MainActivity, 4), 0, 0, Ui.dp(this@MainActivity, 8))
+        })
+        val items = listOf(
+            Triple(AppStrings.UZ, "Özbekça", "V3"),
+            Triple(AppStrings.UZ2, "O\u02BBzbekcha", "V2"),
+            Triple(AppStrings.RU, "Русский", ""),
+            Triple(AppStrings.EN, "English", ""),
+            Triple(AppStrings.KAA, "Qaraqalpaqsha", "")
+        )
+        items.forEach { (id, name, badge) ->
+            val on = id == cur
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = Ui.glass(this@MainActivity, 16, accent = on)
+                val ph = Ui.dp(this@MainActivity, 16)
+                setPadding(ph, 0, ph, 0)
+                isClickable = true
+                setOnClickListener {
+                    AppStrings.setLang(this@MainActivity, id)
+                    // Klaviatura tili ham shu bo'ladi va yoqiladi (avvalgi intro bilan bir xil natija)
+                    LayoutStorage.setLanguage(this@MainActivity, id)
+                    LayoutStorage.setLanguageEnabled(this@MainActivity, id, true)
+                    dlg.dismiss()
+                    if (id != cur) recreate()
+                }
+            }
+            row.addView(TextView(this).apply {
+                text = name
+                setTextColor(Ui.TEXT_PRIMARY)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            })
+            if (badge.isNotEmpty()) row.addView(TextView(this).apply {
+                text = badge
+                setTextColor(Ui.TEXT_SECONDARY)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setPadding(Ui.dp(this@MainActivity, 8), 0, 0, 0)
+            })
+            row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            if (on) row.addView(StatusIcon(this, true), LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)))
+            box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)).apply {
+                topMargin = Ui.dp(this@MainActivity, 8)
+            })
+        }
+        dlg.setContentView(box)
+        dlg.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            val w = minOf(Ui.dp(this@MainActivity, 340), (resources.displayMetrics.widthPixels * 0.9f).toInt())
+            setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setDimAmount(0.6f)
+        }
+        dlg.show()
     }
 
     // ===== Hamburger menyu =====
@@ -243,12 +402,15 @@ class MainActivity : AppCompatActivity() {
                     c.drawLine(8f, 15.4f, 16f, 15.4f, stroke)
                 }
                 Ic.TRANSLATE -> {
-                    val p = android.graphics.Path().apply {
-                        moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 16f); lineTo(11f, 16f); lineTo(7f, 20f); lineTo(7f, 16f); lineTo(4f, 16f); close()
-                    }
-                    c.drawPath(p, stroke)
-                    c.drawLine(8f, 9f, 16f, 9f, stroke)
-                    c.drawLine(8f, 12f, 13f, 12f, stroke)
+                    // Katta kvadrat ichida "A", kichik kvadrat ichida o'q: tarjima belgisi
+                    c.drawRoundRect(RectF(2.5f, 2.5f, 14.5f, 14.5f), 2.4f, 2.4f, stroke)
+                    val a = android.graphics.Path().apply { moveTo(5.2f, 11.6f); lineTo(8.5f, 5.4f); lineTo(11.8f, 11.6f) }
+                    c.drawPath(a, stroke)
+                    c.drawLine(6.5f, 9.6f, 10.5f, 9.6f, stroke)
+                    c.drawRoundRect(RectF(11.5f, 11.5f, 21.5f, 21.5f), 2.4f, 2.4f, stroke)
+                    c.drawLine(18.6f, 16.5f, 14.4f, 16.5f, stroke)
+                    val ar = android.graphics.Path().apply { moveTo(16f, 14.8f); lineTo(14.2f, 16.5f); lineTo(16f, 18.2f) }
+                    c.drawPath(ar, stroke)
                 }
             }
             c.restore()
@@ -333,7 +495,7 @@ class MainActivity : AppCompatActivity() {
 
         // Boshqa ekranlarni ochuvchi bandlar
         addRow(-1, Ic.KEYBOARD, pack.editorBtn) { closeDrawer(); openEditor() }
-        addRow(-1, Ic.TRANSLATE, relangLabel()) { closeDrawer(); openRelang() }
+        addRow(-1, Ic.TRANSLATE, relangLabel()) { closeDrawer(); showAppLanguageDialog() }
 
         frame.addView(panel, FrameLayout.LayoutParams(drawerWidth, -1, Gravity.START))
         panel.translationX = -drawerWidth.toFloat()
