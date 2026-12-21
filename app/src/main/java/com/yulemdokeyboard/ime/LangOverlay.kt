@@ -50,8 +50,16 @@ class LangOverlay(
     private val current: String,
     private val blurTarget: View,
     private val onPick: (String) -> Unit,
-    private val onClosed: () -> Unit
+    private val onClosed: () -> Unit,
+    /** true bo'lsa tillar oxirida "+" tugmasi chiqadi: bosilsa ilovaning til bo'limi ochiladi. */
+    private val showAdd: Boolean = false,
+    private val onAdd: () -> Unit = {}
 ) : FrameLayout(context) {
+
+    companion object {
+        /** "+" tugmasining ichki identifikatori (til id'lari bilan to'qnashmaydi). */
+        const val ADD = "\u0001ADD"
+    }
 
     private val d = resources.displayMetrics.density
     private val chips = ArrayList<Pair<String, TextView>>()
@@ -201,22 +209,25 @@ class LangOverlay(
     init {
         isClickable = true
         setWillNotDraw(false)
-        langs.forEach { l ->
-            val name = Languages.nativeName(l) + Languages.badge(l).let { if (it.isNotEmpty()) "  $it" else "" }
+        (if (showAdd) langs + ADD else langs).forEach { l ->
+            val isAdd = l == ADD
+            val name = if (isAdd) "+" else Languages.nativeName(l) + Languages.badge(l).let { if (it.isNotEmpty()) "  $it" else "" }
             val tv = TextView(context).apply {
                 text = name
-                textSize = 16f
+                textSize = if (isAdd) 26f else 16f
                 gravity = Gravity.CENTER
                 maxLines = 1
                 includeFontPadding = false
                 setPadding((10 * d).toInt(), 0, (10 * d).toInt(), 0)
                 // Kenglik qat'iy: uzun nom sig'masa shrift kichrayadi (eski Androidda "..." bilan qisqaradi)
-                if (Build.VERSION.SDK_INT >= 26) {
+                if (isAdd) {
+                    contentDescription = "+"
+                } else if (Build.VERSION.SDK_INT >= 26) {
                     setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 } else {
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 }
-                typeface = if (l == current) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                typeface = if (l == current || isAdd) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 alpha = 0f
                 applyChipStyle(this, l == current, false)
             }
@@ -441,7 +452,10 @@ class LangOverlay(
                 downSeen = false
                 val tv = chipAt(event.rawX, event.rawY)
                 val lang = chips.firstOrNull { it.second === tv }?.first
-                if (lang != null) {
+                if (lang == ADD) {
+                    onAdd()      // ilovaning "Tillar" bo'limi ochiladi
+                    close()
+                } else if (lang != null) {
                     onPick(lang)
                     close()
                 } else {

@@ -35,7 +35,9 @@ import com.yulemdokeyboard.editor.LayoutEditorActivity
 class MainActivity : AppCompatActivity() {
     companion object {
         private const val SEC_HOME = 0
-        private const val SEC_LANGS = 1
+        const val SEC_LANGS = 1
+        /** Klaviaturadagi "+" tugmasi shu kalit bilan kerakli bo'limni ochtiradi. */
+        const val EXTRA_SECTION = "open_section"
         private const val SEC_VIB = 2
         private const val KEY_SECTION = "section"
     }
@@ -57,6 +59,14 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (section == SEC_LANGS || section == SEC_HOME) showSection(section)
+    }
+
+    // Ilova allaqachon ochiq bo'lsa, klaviaturadan "+" bosilganda kerakli bo'lim shu yerda ochiladi
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val s = intent.getIntExtra(EXTRA_SECTION, -1)
+        if (s >= 0 && bodyRef != null) showSection(s)
     }
 
     // Tizim sozlamalari / klaviatura tanlagichidan qaytganda holat (✓ / ✗) yangilanadi
@@ -95,7 +105,7 @@ class MainActivity : AppCompatActivity() {
             finish()
             return
         }
-        section = savedInstanceState?.getInt(KEY_SECTION, SEC_HOME) ?: SEC_HOME
+        section = savedInstanceState?.getInt(KEY_SECTION, SEC_HOME) ?: intent.getIntExtra(EXTRA_SECTION, SEC_HOME)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

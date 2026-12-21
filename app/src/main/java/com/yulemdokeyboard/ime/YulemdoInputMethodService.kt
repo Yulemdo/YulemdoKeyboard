@@ -488,6 +488,15 @@ class YulemdoInputMethodService : InputMethodService() {
         startActivity(i)
     }
 
+    /** Ilovani "Tillar" bo'limida ochadi (til qo'shish / yoqish). */
+    private fun openLanguages() {
+        dismissPopups()
+        val i = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(MainActivity.EXTRA_SECTION, MainActivity.SEC_LANGS)
+        startActivity(i)
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         if (::root.isInitialized && builtNight != KeyboardView.isNight(this)) rebuildInput()
@@ -687,7 +696,10 @@ class YulemdoInputMethodService : InputMethodService() {
             onClosed = {
                 langOverlay = null
                 if (::keyboardView.isInitialized) { keyboardView.langMenuMove = null; keyboardView.langMenuRelease = null }
-            }
+            },
+            // Hamma til qo'shilmagan bo'lsa (masalan, 1-2 ta til yoqilgan) - "+" tugmasi chiqadi
+            showAdd = langList.size < Languages.order.size,
+            onAdd = { openLanguages() }
         )
         // Globus tugmasi markazi va klaviatura maydoni (frame koordinatalarida)
         val fl = IntArray(2); frame.getLocationOnScreen(fl)
